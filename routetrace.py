@@ -206,7 +206,15 @@ class IcmpHelperLibrary:
 
         def __validateIcmpReplyPacketWithOriginalPingData(self, icmpReplyPacket):
             # Hint: Work through comparing each value and identify if this is a valid response.
-            icmpReplyPacket.setIsValidResponse(True)
+            # TODO: Task 1 should use the methods we define in Task 2
+            valid_response = True
+            if icmpReplyPacket.getIcmpSequenceNumber() != self.getPacketSequenceNumber():
+                valid_response = False
+            if icmpReplyPacket.getIcmpIdentifier() != self.getPacketIdentifier():
+                valid_response = False
+            if icmpReplyPacket.getIcmpData() != self.getDataRaw():
+                valid_response = False
+            icmpReplyPacket.setIsValidResponse(valid_response)
             pass
 
         # ############################################################################################################ #
@@ -314,6 +322,7 @@ class IcmpHelperLibrary:
         # ############################################################################################################ #
         __recvPacket = b''
         __isValidResponse = False
+        # TODO: Figure out if these (or at least valid) should be in the init
 
         # ############################################################################################################ #
         # IcmpPacket_EchoReply Constructors                                                                            #
@@ -416,7 +425,8 @@ def main():
 
 
     # Choose one of the following by uncommenting out the line
-    icmpHelperPing.sendPing("209.233.126.254")
+    icmpHelperPing.sendPing("8.8.8.8") # TODO: Remove this after testing
+    # icmpHelperPing.sendPing("209.233.126.254")
     # icmpHelperPing.sendPing("www.google.com")
     # icmpHelperPing.sendPing("gaia.cs.umass.edu")
     # icmpHelperPing.traceRoute("164.151.129.20")
@@ -424,4 +434,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main() # Testing the speediness of this janky ass set up
+    # T4est aoing   
