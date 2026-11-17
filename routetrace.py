@@ -1,10 +1,4 @@
-# #################################################################################################################### #
 # Imports                                                                                                              #
-#                                                                                                                      #
-#                                                                                                                      #
-#                                                                                                                      #
-#                                                                                                                      #
-# #################################################################################################################### #
 import os
 from socket import *
 import struct
@@ -14,20 +8,6 @@ import select
 
 # #################################################################################################################### #
 # Class IcmpHelperLibrary                                                                                              #
-#                                                                                                                      #
-#                                                                                                                      #
-#                                                                                                                      #
-#                                                                                                                      #
-#                                                                                                                      #
-#                                                                                                                      #
-#                                                                                                                      #
-#                                                                                                                      #
-#                                                                                                                      #
-#                                                                                                                      #
-#                                                                                                                      #
-#                                                                                                                      #
-#                                                                                                                      #
-#                                                                                                                      #
 # #################################################################################################################### #
 class IcmpHelperLibrary:
     # ################################################################################################################ #
@@ -36,23 +16,53 @@ class IcmpHelperLibrary:
     # References:                                                                                                      #
     # https://www.iana.org/assignments/icmp-parameters/icmp-parameters.xhtml                                           #
     #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
     # ################################################################################################################ #
+
+    __DEBUG_IcmpHelperLibrary = False                  # Allows for debug output
+
+    # ################################################################################################################ #
+    # IcmpHelperLibrary Private Functions                                                                              #
+    # ################################################################################################################ #
+    def __sendIcmpEchoRequest(self, host):
+        print("sendIcmpEchoRequest Started...") if self.__DEBUG_IcmpHelperLibrary else 0
+
+        for i in range(4):
+            # Build packet
+            icmpPacket = IcmpHelperLibrary.IcmpPacket()
+
+            randomIdentifier = (os.getpid() & 0xffff)      # Get as 16 bit number - Limit based on ICMP header standards
+                                                           # Some PIDs are larger than 16 bit
+
+            packetIdentifier = randomIdentifier
+            packetSequenceNumber = i
+
+            icmpPacket.buildPacket_echoRequest(packetIdentifier, packetSequenceNumber)  # Build ICMP for IP payload
+            icmpPacket.setIcmpTarget(host)
+            icmpPacket.sendEchoRequest()                                                # Build IP
+
+            icmpPacket.printIcmpPacketHeader_hex() if self.__DEBUG_IcmpHelperLibrary else 0
+            icmpPacket.printIcmpPacket_hex() if self.__DEBUG_IcmpHelperLibrary else 0
+            # we should be confirming values are correct, such as identifier and sequence number and data
+
+    def __sendIcmpTraceRoute(self, host):
+        print("sendIcmpTraceRoute Started...") if self.__DEBUG_IcmpHelperLibrary else 0
+        # Build code for trace route here
+
+    # ################################################################################################################ #
+    # IcmpHelperLibrary Public Functions                                                                               #
+    # ################################################################################################################ #
+    def sendPing(self, targetHost):
+        print("ping Started...") if self.__DEBUG_IcmpHelperLibrary else 0
+        self.__sendIcmpEchoRequest(targetHost)
+
+    def traceRoute(self, targetHost):
+        print("traceRoute Started...") if self.__DEBUG_IcmpHelperLibrary else 0
+        self.__sendIcmpTraceRoute(targetHost)
+
+
     class IcmpPacket:
         # ############################################################################################################ #
         # IcmpPacket Class Scope Variables                                                                             #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
         # ############################################################################################################ #
         __icmpTarget = ""               # Remote Host
         __destinationIpAddress = ""     # Remote Host IP Address
@@ -71,10 +81,6 @@ class IcmpHelperLibrary:
 
         # ############################################################################################################ #
         # IcmpPacket Class Getters                                                                                     #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
         # ############################################################################################################ #
         def getIcmpTarget(self):
             return self.__icmpTarget
@@ -102,10 +108,6 @@ class IcmpHelperLibrary:
 
         # ############################################################################################################ #
         # IcmpPacket Class Setters                                                                                     #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
         # ############################################################################################################ #
         def setIcmpTarget(self, icmpTarget):
             self.__icmpTarget = icmpTarget
@@ -134,10 +136,6 @@ class IcmpHelperLibrary:
 
         # ############################################################################################################ #
         # IcmpPacket Class Private Functions                                                                           #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
         # ############################################################################################################ #
         def __recalculateChecksum(self):
             print("calculateChecksum Started...") if self.__DEBUG_IcmpPacket else 0
@@ -213,10 +211,6 @@ class IcmpHelperLibrary:
 
         # ############################################################################################################ #
         # IcmpPacket Class Public Functions                                                                            #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
         # ############################################################################################################ #
         def buildPacket_echoRequest(self, packetIdentifier, packetSequenceNumber):
             self.setIcmpType(8)
@@ -313,43 +307,22 @@ class IcmpHelperLibrary:
     # References:                                                                                                      #
     # http://www.networksorcery.com/enp/protocol/icmp/msg0.htm                                                         #
     #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
     # ################################################################################################################ #
     class IcmpPacket_EchoReply:
         # ############################################################################################################ #
         # IcmpPacket_EchoReply Class Scope Variables                                                                   #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
         # ############################################################################################################ #
         __recvPacket = b''
         __isValidResponse = False
 
         # ############################################################################################################ #
         # IcmpPacket_EchoReply Constructors                                                                            #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
         # ############################################################################################################ #
         def __init__(self, recvPacket):
             self.__recvPacket = recvPacket
 
         # ############################################################################################################ #
         # IcmpPacket_EchoReply Getters                                                                                 #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
         # ############################################################################################################ #
         def getIcmpType(self):
             # Method 1
@@ -405,20 +378,12 @@ class IcmpHelperLibrary:
 
         # ############################################################################################################ #
         # IcmpPacket_EchoReply Setters                                                                                 #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
         # ############################################################################################################ #
         def setIsValidResponse(self, booleanValue):
             self.__isValidResponse = booleanValue
 
         # ############################################################################################################ #
         # IcmpPacket_EchoReply Private Functions                                                                       #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
         # ############################################################################################################ #
         def __unpackByFormatAndPosition(self, formatCode, basePosition):
             numberOfbytes = struct.calcsize(formatCode)
@@ -426,10 +391,6 @@ class IcmpHelperLibrary:
 
         # ############################################################################################################ #
         # IcmpPacket_EchoReply Public Functions                                                                        #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
-        #                                                                                                              #
         # ############################################################################################################ #
         def printResultToConsole(self, ttl, timeReceived, addr):
             bytes = struct.calcsize("d")
@@ -446,77 +407,9 @@ class IcmpHelperLibrary:
                   )
                  )
 
-    # ################################################################################################################ #
-    # Class IcmpHelperLibrary                                                                                          #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    # ################################################################################################################ #
-
-    # ################################################################################################################ #
-    # IcmpHelperLibrary Class Scope Variables                                                                          #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    # ################################################################################################################ #
-    __DEBUG_IcmpHelperLibrary = False                  # Allows for debug output
-
-    # ################################################################################################################ #
-    # IcmpHelperLibrary Private Functions                                                                              #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    # ################################################################################################################ #
-    def __sendIcmpEchoRequest(self, host):
-        print("sendIcmpEchoRequest Started...") if self.__DEBUG_IcmpHelperLibrary else 0
-
-        for i in range(4):
-            # Build packet
-            icmpPacket = IcmpHelperLibrary.IcmpPacket()
-
-            randomIdentifier = (os.getpid() & 0xffff)      # Get as 16 bit number - Limit based on ICMP header standards
-                                                           # Some PIDs are larger than 16 bit
-
-            packetIdentifier = randomIdentifier
-            packetSequenceNumber = i
-
-            icmpPacket.buildPacket_echoRequest(packetIdentifier, packetSequenceNumber)  # Build ICMP for IP payload
-            icmpPacket.setIcmpTarget(host)
-            icmpPacket.sendEchoRequest()                                                # Build IP
-
-            icmpPacket.printIcmpPacketHeader_hex() if self.__DEBUG_IcmpHelperLibrary else 0
-            icmpPacket.printIcmpPacket_hex() if self.__DEBUG_IcmpHelperLibrary else 0
-            # we should be confirming values are correct, such as identifier and sequence number and data
-
-    def __sendIcmpTraceRoute(self, host):
-        print("sendIcmpTraceRoute Started...") if self.__DEBUG_IcmpHelperLibrary else 0
-        # Build code for trace route here
-
-    # ################################################################################################################ #
-    # IcmpHelperLibrary Public Functions                                                                               #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    #                                                                                                                  #
-    # ################################################################################################################ #
-    def sendPing(self, targetHost):
-        print("ping Started...") if self.__DEBUG_IcmpHelperLibrary else 0
-        self.__sendIcmpEchoRequest(targetHost)
-
-    def traceRoute(self, targetHost):
-        print("traceRoute Started...") if self.__DEBUG_IcmpHelperLibrary else 0
-        self.__sendIcmpTraceRoute(targetHost)
-
 
 # #################################################################################################################### #
 # main()                                                                                                               #
-#                                                                                                                      #
-#                                                                                                                      #
-#                                                                                                                      #
-#                                                                                                                      #
 # #################################################################################################################### #
 def main():
     icmpHelperPing = IcmpHelperLibrary()
