@@ -204,14 +204,26 @@ class IcmpHelperLibrary:
             self.__recalculateChecksum()        # Result will set new checksum value
             self.__packHeader()                 # Header is rebuilt to include new checksum value
 
-        def __validateIcmpReplyPacketWithOriginalPingData(self, icmpReplyPacket):
+        def __validateIcmpReplyPacketWithOriginalPingData(self, icmpReplyPacket): #TODO: Write debug messages for each
             valid_response = True
             if icmpReplyPacket.getIcmpSequenceNumber() != self.getPacketSequenceNumber():
+                icmpReplyPacket.setIcmpSequenceNumber_isValid(False)
                 valid_response = False
             if icmpReplyPacket.getIcmpIdentifier() != self.getPacketIdentifier():
+                icmpReplyPacket.setIcmpIdentifier_isValid(False)
                 valid_response = False
             if icmpReplyPacket.getIcmpData() != self.getDataRaw():
+                icmpReplyPacket.setIcmpData_isValid(False)
                 valid_response = False
+            if icmpReplyPacket.getIcmpType() != self.getIcmpType():
+                icmpReplyPacket.setIcmpType_isValid(False)
+            if icmpReplyPacket.getIcmpCode() != self.getIcmpCode():
+                icmpReplyPacket.setIcmpCode_isValid(False)
+            if icmpReplyPacket.getIcmpHeaderChecksum() != self.getPacketChecksum():
+                icmpReplyPacket.setIcmpHeaderChecksum_isValid(False)
+            if icmpReplyPacket.getDateTimeSent() != self.getXX(): #TODO: Figure out where the fuck I would find this info
+                icmpReplyPacket.setDateTimeSent_isValid(False)
+
             icmpReplyPacket.setIsValidResponse(valid_response)
 
         # ############################################################################################################ #
@@ -318,14 +330,20 @@ class IcmpHelperLibrary:
         # IcmpPacket_EchoReply Class Scope Variables                                                                   #
         # ############################################################################################################ #
         __recvPacket = b''
-        __isValidResponse = False
-        # TODO: Figure out if these (or at least valid) should be in the init
-
+        
         # ############################################################################################################ #
         # IcmpPacket_EchoReply Constructors                                                                            #
         # ############################################################################################################ #
         def __init__(self, recvPacket):
             self.__recvPacket = recvPacket
+            self.__isValidResponse = None                   # Will be explicitly set to T/F during Validation 
+            self.__IcmpIdentifier_isValid = True            # Will only be explicitly set to False during Validation #TODO: Clean this shit up
+            self.__IcmpSequenceNumber_isValid = True        # Will only be explicitly set to False during Validation
+            self.__IcmpData_isValid = True                  # Will only be explicitly set to False during Validation
+            self.__IcmpType_isValid = True                  # Will only be explicitly set to False during Validation
+            self.__IcmpCode_isValid = True                  # Will only be explicitly set to False during Validation
+            self.__IcmpHeaderChecksum_isValid = True        # Will only be explicitly set to False during Validation
+            self.__DateTimeSent_isValid = True              # Will only be explicitly set to False during Validation
 
         # ############################################################################################################ #
         # IcmpPacket_EchoReply Getters                                                                                 #
@@ -387,6 +405,27 @@ class IcmpHelperLibrary:
         # ############################################################################################################ #
         def setIsValidResponse(self, booleanValue):
             self.__isValidResponse = booleanValue
+
+        def setIcmpIdentifier_isValid(self, booleanValue):
+            self.__IcmpIdentifier_isValid = booleanValue
+
+        def setIcmpSequenceNumber_isValid(self, booleanValue):
+            self.__IcmpSequenceNumber_isValid = booleanValue
+
+        def setIcmpData_isValid(self, booleanValue):
+            self.__IcmpData_isValid = booleanValue
+
+        def setIcmpType_isValid(self, booleanValue):
+            self.__IcmpType_isValid = booleanValue
+
+        def setIcmpCode_isValid(self, booleanValue):
+            self.__IcmpCode_isValid = booleanValue
+
+        def setIcmpHeaderChecksum_isValid(self, booleanValue):
+            self.__IcmpHeaderChecksum_isValid = booleanValue
+        
+        def setDateTimeSent_isValid(self, booleanValue):
+            self.__DateTimeSent_isValid = booleanValue
 
         # ############################################################################################################ #
         # IcmpPacket_EchoReply Private Functions                                                                       #
