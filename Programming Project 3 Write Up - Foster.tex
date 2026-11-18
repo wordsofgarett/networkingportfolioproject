@@ -36,6 +36,26 @@
 \begin{document}
 	\maketitle
 	
+	\section{How to Run the Script}
+	
+	
+	
+	\section{General Reflections}
+	
+	\noindent\underline{Changes Made to the Structure}
+	
+	Within \texttt{IcmpPacket\_EchoReply} class:
+	\begin{enumerate}
+		\item \texttt{\_\_isValidResponse} field moved to \texttt{\_\_init\_\_}
+	\end{enumerate}
+	
+	\noindent\underline{Design Choices}
+	Each reply packet exists as an object within a request class object, so the implementation of task 2 that operates on that class is actually handled by the same set up as task 1 which operates on the request class. Task 2 was just writing the getter and setter methods
+	
+	\newpage
+	
+	\section{Concept Check Questions}
+	
 	\noindent\underline{Question 1}:
 	
 	

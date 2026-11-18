@@ -205,8 +205,6 @@ class IcmpHelperLibrary:
             self.__packHeader()                 # Header is rebuilt to include new checksum value
 
         def __validateIcmpReplyPacketWithOriginalPingData(self, icmpReplyPacket):
-            # Hint: Work through comparing each value and identify if this is a valid response.
-            # TODO: Task 1 should use the methods we define in Task 2
             valid_response = True
             if icmpReplyPacket.getIcmpSequenceNumber() != self.getPacketSequenceNumber():
                 valid_response = False
@@ -215,7 +213,6 @@ class IcmpHelperLibrary:
             if icmpReplyPacket.getIcmpData() != self.getDataRaw():
                 valid_response = False
             icmpReplyPacket.setIsValidResponse(valid_response)
-            pass
 
         # ############################################################################################################ #
         # IcmpPacket Class Public Functions                                                                            #
@@ -425,6 +422,7 @@ def main():
 
 
     # Choose one of the following by uncommenting out the line
+    icmpHelperPing.sendPing("127.0.0.1")
     icmpHelperPing.sendPing("8.8.8.8") # TODO: Remove this after testing
     # icmpHelperPing.sendPing("209.233.126.254")
     # icmpHelperPing.sendPing("www.google.com")
@@ -434,5 +432,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main() # Testing the speediness of this janky ass set up
-    # T4est aoing   
+    main()
