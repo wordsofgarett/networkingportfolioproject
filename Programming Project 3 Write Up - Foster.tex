@@ -44,12 +44,24 @@
 	
 	\noindent\underline{Changes Made to the Structure}
 	
-	Within \texttt{IcmpPacket\_EchoReply} class:
+	\noindent Within \texttt{IcmpPacket} class:
+	\begin{enumerate}
+		\item \texttt{\_\_pingSendTime} field added to validate timestamp on reply, along with getter and setter methods
+	\end{enumerate}
+	
+	\noindent Within \texttt{IcmpPacket\_EchoReply} class:
 	\begin{enumerate}
 		\item \texttt{\_\_isValidResponse} field moved to \texttt{\_\_init\_\_}
 	\end{enumerate}
 	
+	\noindent Within \texttt{IcmpHelperLibrary} class:
+	\begin{enumerate}
+		\item \texttt{\_\_sendIcmpEchoRequest} method uses \texttt{time.time\_ns()} instead of \texttt{os.getpid()} to generate different ID numbers for each request sent since my OS appeared to use the same process for the entire \texttt{for} loop
+		\item removed the \texttt{randomIdentifier} intermediary variable in \texttt{\_\_sendEchoRequest} since it didn't actually do anything other than be immediately assigned to a different variable
+	\end{enumerate}
+	
 	\noindent\underline{Design Choices}
+	
 	Each reply packet exists as an object within a request class object, so the implementation of task 2 that operates on that class is actually handled by the same set up as task 1 which operates on the request class. Task 2 was just writing the getter and setter methods
 	
 	\newpage
@@ -111,6 +123,12 @@
 	%https://owl.purdue.edu/owl/research_and_citation/apa_style/apa_formatting_and_style_guide/reference_list_electronic_sources.html
 	
 	%https://latex-tutorial.com
+	
+	Add struct docs: % https://docs.python.org/3/library/struct.html
+	
+	Add wikis: % https://en.wikipedia.org/wiki/Internet_Control_Message_Protocol
+	
+	Add RFC: % https://www.rfc-editor.org/info/rfc792/
 	
 	\noindent \hangindent=0.8cm Python Software Foundation. (2026, October). \textit{Socket Programming HOWTO}. \url{https://docs.python.org/3/howto/sockets.html}
 	
