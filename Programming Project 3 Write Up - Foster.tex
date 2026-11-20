@@ -42,6 +42,8 @@
 	
 	\section{General Reflections}
 	
+	The struct unpacking nearly broke me, especially for the \texttt{checkSum} and \texttt{RTT} values. It took me hours to figure out that sometimes the unpacking was happening with a \texttt{!} pre-appended and other times not. I had to exclude it because including it in all places caused the checksum to be slightly off on return and also caused fuckery to abound in the timestamps.
+	
 	\noindent\underline{Changes Made to the Structure}
 	
 	\noindent Within \texttt{IcmpPacket} class:
