@@ -44,11 +44,14 @@
 	
 	The struct unpacking nearly broke me, especially for the \texttt{checkSum} and \texttt{RTT} values. It took me hours to figure out that sometimes the unpacking was happening with a \texttt{!} pre-appended and other times not. I had to exclude it because including it in all places caused the checksum to be slightly off on return and also caused fuckery to abound in the timestamps.
 	
+	After completing Task 4 and having very little trouble with it, I began to get a bit concerned that it was TOO easy. At the time of writing this, I am concerned that I am missing something about the specification requirements. 
+	
 	\noindent\underline{Changes Made to the Structure}
 	
 	\noindent Within \texttt{IcmpPacket} class:
 	\begin{enumerate}
 		\item \texttt{\_\_pingSendTime} field added to validate timestamp on reply, along with getter and setter methods
+		\item Moved all the class scope variables into the init method because why tf were they not there to begin with
 	\end{enumerate}
 	
 	\noindent Within \texttt{IcmpPacket\_EchoReply} class:

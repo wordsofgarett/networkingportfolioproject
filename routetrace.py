@@ -20,13 +20,14 @@ class IcmpHelperLibrary:
 
     __DEBUG_IcmpHelperLibrary = False                  # Allows for debug output
 
+
     # ################################################################################################################ #
     # IcmpHelperLibrary Private Functions                                                                              #
     # ################################################################################################################ #
     def __sendIcmpEchoRequest(self, host):
         print("sendIcmpEchoRequest Started...") if self.__DEBUG_IcmpHelperLibrary else 0
 
-        # Track ping performance
+        # Track ping performance #TODO: If time, wrap this in a __sendPings(self,n) function that returns stats
         valid_replies = 0
         invalid_replies = 0
         sum_rtt = 0
@@ -63,19 +64,23 @@ class IcmpHelperLibrary:
             # Print raw hex values for debugging
             icmpPacket.printIcmpPacket_hex() if self.__DEBUG_IcmpHelperLibrary else 0
 
-        # Print summary statistics after all requests sent
+        # Print summary statistics after all requests sent #TODO: If time, wrap in __printPingPerf() function that takes __sendPings() output
         print(f"\n---------- Echo Reply Request Performance ----------\n"
-              f"Requests sent: {valid_replies + invalid_replies}\t"
-              f"Valid replies: {valid_replies}\t"
-              f"(Packet loss: {1 - (valid_replies/(valid_replies + invalid_replies)):.1f}%)\n"
-              f"Minimum RTT: {min_rtt:.0f}\t\t"
-              f"Average RTT: {(sum_rtt/(valid_replies + invalid_replies)):.2f}\t"
-              f"Maximum RTT: {max_rtt:.0f}"              )
+              f"Requests sent: {valid_replies + invalid_replies}\t\t"
+              f"Minimum RTT: {min_rtt:.0f}\n"
+              f"Valid replies: {valid_replies}\t\t"
+              f"Average RTT: {(sum_rtt/(valid_replies + invalid_replies)):.2f}\n"
+              f"Packet loss: {(1 - (valid_replies/(valid_replies + invalid_replies)))*100:.1f}%\t\t"
+              f"Maximum RTT: {max_rtt:.0f}"
+              )
 
 
     def __sendIcmpTraceRoute(self, host):
         print("sendIcmpTraceRoute Started...") if self.__DEBUG_IcmpHelperLibrary else 0
-        # Build code for trace route here
+        # TODO: Task 5 Build code for trace route here
+        # Will need a while loop - check return codes from icmpPacket?
+        # Copy/paste most of the above function
+        # Wrap the ping and print statements first so it is all a little cleaner and easier to read
 
     # ################################################################################################################ #
     # IcmpHelperLibrary Public Functions                                                                               #
@@ -93,23 +98,56 @@ class IcmpHelperLibrary:
         # ############################################################################################################ #
         # IcmpPacket Class Scope Variables                                                                             #
         # ############################################################################################################ #
-        __icmpTarget = ""               # Remote Host
-        __destinationIpAddress = ""     # Remote Host IP Address
-        __header = b''                  # Header after byte packing
-        __data = b''                    # Data after encoding
-        __dataRaw = ""                  # Raw string data before encoding
-        __icmpType = 0                  # Valid values are 0-255 (unsigned int, 8 bits)
-        __icmpCode = 0                  # Valid values are 0-255 (unsigned int, 8 bits)
-        __packetChecksum = 0            # Valid values are 0-65535 (unsigned short, 16 bits)
-        __packetIdentifier = 0          # Valid values are 0-65535 (unsigned short, 16 bits)
-        __packetSequenceNumber = 0      # Valid values are 0-65535 (unsigned short, 16 bits)
-        __ipTimeout = 30
-        __ttl = 255                     # Time to live
-        __pingSendTime = None           # Timestamp of Echo Request
-        __RTT = 0                       # RTT for request and response
-        __receivedValidReply = False    # Was echo request successful
 
         __DEBUG_IcmpPacket = False      # Allows for debug output
+        ICMPCodes = {  # From: https://www.iana.org/assignments/icmp-parameters#icmp-parameters-codes-0
+            0: {
+                0: "Valid Reply"
+            },
+            3: {
+                0: "Net Unreachable",
+                1: "Host Unreachable",
+                2: "Protocol Unreachable",
+                3: "Port Unreachable",
+                4: "Fragmentation Needed and Don't Fragment was Set",
+                5: "Source Route Failed",
+                6: "Destination Network Unknown",
+                7: "Destination Host Unknown",
+                8: "Source Host Isolated",
+                9: "Communication with Destination Network is Administratively Prohibited",
+                10: "Communication with Destination Host is Administratively Prohibited",
+                11: "Destination Network Unreachable for Type of Service",
+                12: "Destination Host Unreachable for Type of Service",
+                13: "Communication Administratively Prohibited",
+                14: "Host Precedence Violation",
+                15: "Precedence cutoff in effect"
+            },
+            11: {
+                0: "Time to Live Exceeded in Transit",
+                1: "Fragment Reassembly Time Exceeded"
+            }
+        }
+
+        # ############################################################################################################ #
+        # IcmpPacket Constructors                                                                            #
+        # ############################################################################################################ #
+        def __init__(self, ttl = 255):
+            self.__icmpTarget = ""  # Remote Host
+            self.__destinationIpAddress = ""  # Remote Host IP Address
+            self.__header = b''  # Header after byte packing
+            self.__data = b''  # Data after encoding
+            self.__dataRaw = ""  # Raw string data before encoding
+            self.__icmpType = 0  # Valid values are 0-255 (unsigned int, 8 bits)
+            self.__icmpCode = 0  # Valid values are 0-255 (unsigned int, 8 bits)
+            self.__packetChecksum = 0  # Valid values are 0-65535 (unsigned short, 16 bits)
+            self.__packetIdentifier = 0  # Valid values are 0-65535 (unsigned short, 16 bits)
+            self.__packetSequenceNumber = 0  # Valid values are 0-65535 (unsigned short, 16 bits)
+            self.__ipTimeout = 30
+            self.__ttl = ttl  # Time to live
+            self.__pingSendTime = None  # Timestamp of Echo Request
+            self.__RTT = 0  # RTT for request and response
+            self.__receivedValidReply = False  # Was echo request successful
+
 
         # ############################################################################################################ #
         # IcmpPacket Class Getters                                                                                     #
@@ -355,30 +393,16 @@ class IcmpHelperLibrary:
 
                     # Time Exceeded
                     if icmpType == 11:
-                        # TODO: Task 4 Handling
-                        print("  TTL=%d    RTT=%.0f ms    Type=%d    Code=%d    %s" %
-                                (
-                                    self.getTtl(),
-                                    (timeReceived - pingStartTime) * 1000,
-                                    icmpType,
-                                    icmpCode,
-                                    addr[0]
-                                )
-                              )
+                        print(f"Error from {addr[0]}: {self.ICMPCodes[icmpType][icmpCode]}")
+                        self.__receivedValidReply = False
 
                     # Destination Unreachable
                     elif icmpType == 3:
-                        print("  TTL=%d    RTT=%.0f ms    Type=%d    Code=%d    %s" %
-                                  (
-                                      self.getTtl(),
-                                      (timeReceived - pingStartTime) * 1000,
-                                      icmpType,
-                                      icmpCode,
-                                      addr[0]
-                                  )
-                              )
+                        print(f"Error from {addr[0]}: {self.ICMPCodes[icmpType][icmpCode]}")
+                        self.__receivedValidReply = False
 
                     elif icmpType == 0:                         # Echo Reply
+                        print(f"Testing dictionary: {self.ICMPCodes[icmpType][icmpCode]}")
                         icmpReplyPacket = IcmpHelperLibrary.IcmpPacket_EchoReply(recvPacket)
                         self.__validateIcmpReplyPacketWithOriginalPingData(icmpReplyPacket)
                         self.__receivedValidReply = icmpReplyPacket.getIsValidResponse()
@@ -387,7 +411,7 @@ class IcmpHelperLibrary:
                         return      # Echo reply is the end and therefore should return
 
                     else:
-                        print("error")
+                        print("Error: Response out of scope")
             except timeout:
                 print("  *        *        *        *        *    Request timed out (By Exception).")
             finally:
@@ -557,11 +581,14 @@ def main():
     # Choose one of the following by uncommenting out the line
     # icmpHelperPing.sendPing("127.0.0.1")
     # icmpHelperPing.sendPing("8.8.8.8")
-    icmpHelperPing.sendPing("www.google.com")
+    # icmpHelperPing.sendPing("www.google.com")
     # icmpHelperPing.sendPing("164.151.129.20")
     # icmpHelperPing.sendPing("209.233.126.254")
     # icmpHelperPing.sendPing("www.google.com")
     # icmpHelperPing.sendPing("gaia.cs.umass.edu")
+    icmpHelperPing.sendPing("200.10.227.250")
+
+
     # icmpHelperPing.traceRoute("164.151.129.20")
     # icmpHelperPing.traceRoute("122.56.99.243")
 
