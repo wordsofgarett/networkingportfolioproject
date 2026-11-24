@@ -90,10 +90,11 @@ class IcmpHelperLibrary:
         self.__printPingPerformance(rtt_metrics)
 
 
-    def __sendIcmpTraceRoute(self, host):
+    def __sendIcmpTraceRoute(self, host, n):
         print("sendIcmpTraceRoute Started...") if self.__DEBUG_IcmpHelperLibrary else 0
         # TODO: Task 5 Build code for trace route here
         # Will need a while loop - check return codes from icmpPacket?
+        # Need to account for more than one ping per hop
 
         icmpPacket = IcmpHelperLibrary.IcmpPacket(ttl=1)
 
@@ -118,10 +119,10 @@ class IcmpHelperLibrary:
         print("ping Started...") if self.__DEBUG_IcmpHelperLibrary else 0
         self.__sendIcmpEchoRequest(targetHost, n)
 
-    def traceRoute(self, targetHost):
+    def traceRoute(self, targetHost, n=1):
         """User-facing traceroute request"""
         print("traceRoute Started...") if self.__DEBUG_IcmpHelperLibrary else 0
-        self.__sendIcmpTraceRoute(targetHost)
+        self.__sendIcmpTraceRoute(targetHost, n)
 
     # noinspection none-function-assignment
     class IcmpPacket:
@@ -404,7 +405,9 @@ class IcmpHelperLibrary:
                 print(f"Data Mismatch!\tPacket: {self.getDataRaw()}\t"
                       f"Reply: {icmpReplyPacket.getIcmpData()}") if self.__DEBUG_IcmpPacket else 0
 
-# TODO: Debug Checksum Validation
+            # TODO: Debug Checksum Validation
+            # Reply checksums are all exactly 2048 higher than packet checksums
+
             # Validate Header Checksum
             if icmpReplyPacket.getIcmpHeaderChecksum() == self.getPacketChecksum():
                 icmpReplyPacket.setIcmpHeaderChecksum_isValid(True)
@@ -583,12 +586,11 @@ class IcmpHelperLibrary:
 
         def getIcmpHeaderChecksum(self):
             # Method 1
-            # For reasons I do not understand, I had to manually adjust this so that it did not include the "!" in the unpack
-            bytes = struct.calcsize("H")        # Format code H is 2 bytes
-            return struct.unpack("H", self.__recvPacket[22:22 + bytes])[0]
+            # bytes = struct.calcsize("H")        # Format code H is 2 bytes
+            # return struct.unpack("!H", self.__recvPacket[22:22 + bytes])[0]
 
             # Method 2
-            # return self.__unpackByFormatAndPosition("H", 22)
+            return self.__unpackByFormatAndPosition("H", 22)
 
         def getIcmpIdentifier(self):
             # Method 1
@@ -608,10 +610,8 @@ class IcmpHelperLibrary:
 
         def getDateTimeSent(self):
             # This accounts for bytes 28 through 35 = 64 bits
-            # For reasons I do not understand, I had to manually adjust this so that it did not include the "!" in the unpack
             return struct.unpack("d", self.__recvPacket[28:28+struct.calcsize("d")])[0]
-            # return self.__unpackByFormatAndPosition("d", 28)   # Used to track overall round trip time
-            #                                                    # time.time() creates a 64 bit value of 8 bytes
+            # return self.__unpackByFormatAndPosition("d", 28)
 
         def getIcmpData(self):
             # This accounts for bytes 36 to the end of the packet.
@@ -671,7 +671,7 @@ class IcmpHelperLibrary:
                       f"Replying Address: {addr[0]}\n"
                      )
             else:
-                print(f"Invalid response from {addr[0]}. Invalid fields:\n")
+                print(f"Invalid response from {addr[0]}. Invalid fields:")
                 for field in invalid_fields:
                     print(field)
 
