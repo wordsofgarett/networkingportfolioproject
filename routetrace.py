@@ -19,6 +19,8 @@ class IcmpHelperLibrary:
 
     __DEBUG_IcmpHelperLibrary = False                  # Allows for debug output
 
+    def __init__(self, maxhops=30):
+        self.__maxhops = maxhops
 
     # ################################################################################################################ #
     # IcmpHelperLibrary Private Functions                                                                              #
@@ -93,23 +95,36 @@ class IcmpHelperLibrary:
     def __sendIcmpTraceRoute(self, host, n):
         print("sendIcmpTraceRoute Started...") if self.__DEBUG_IcmpHelperLibrary else 0
         # TODO: Task 5 Build code for trace route here
-        # Will need a while loop - check return codes from icmpPacket?
         # Need to account for more than one ping per hop
 
-        icmpPacket = IcmpHelperLibrary.IcmpPacket(ttl=1)
+        ttl = 1
 
-        # Generate unique identifier and limit to 16 bits per ICMP header standards
-        packetIdentifier = (time.time_ns() & 0xffff)
+        while ttl <= self.__maxhops:
+            icmpPacket = None
+            icmpPacket = IcmpHelperLibrary.IcmpPacket(maxtime = 4, ttl = ttl)
 
-        # Set packet sequence number for later identification
-        packetSequenceNumber = 1
+            # Generate unique identifier and limit to 16 bits per ICMP header standards
+            packetIdentifier = (time.time_ns() & 0xffff)
 
-        # Build ICMP for IP payload
-        icmpPacket.buildPacket_echoRequest(packetIdentifier, packetSequenceNumber)
-        icmpPacket.setIcmpTarget(host)
+            # Set packet sequence number for later identification
+            packetSequenceNumber = n
 
-        # Send ping
-        icmpPacket.sendEchoRequest()
+            # Build ICMP for IP payload
+            icmpPacket.buildPacket_echoRequest(packetIdentifier, packetSequenceNumber)
+            icmpPacket.setIcmpTarget(host)
+
+            # Send ping
+            icmpPacket.sendEchoRequest()
+
+            # Terminate on completed trace or unreachable destination. Else, increment ttl
+            if icmpPacket.getReplyTypeCode()[0] == 0:
+                break
+            elif icmpPacket.getReplyTypeCode()[0] == 3:
+                ttl += self.__maxhops
+                print("Destination unreachable. Terminating trace.")
+                break
+            else:
+                ttl += 1
 
     # ################################################################################################################ #
     # IcmpHelperLibrary Public Functions                                                                               #
@@ -169,7 +184,7 @@ class IcmpHelperLibrary:
         # ############################################################################################################ #
         # IcmpPacket Constructors                                                                                      #
         # ############################################################################################################ #
-        def __init__(self, maxtime = 30, maxhops = 30, ttl = 255):
+        def __init__(self, maxtime = 30, ttl = 255):
             self.__icmpTarget = ""  # Remote Host
             self.__destinationIpAddress = ""  # Remote Host IP Address
             self.__header = b''  # Header after byte packing
@@ -181,12 +196,12 @@ class IcmpHelperLibrary:
             self.__packetIdentifier = 0  # Valid values are 0-65535 (unsigned short, 16 bits)
             self.__packetSequenceNumber = 0  # Valid values are 0-65535 (unsigned short, 16 bits)
             self.__ipTimeout = maxtime  # Maximum clock time to allow for ping replies
-            self.__maxhops = maxhops  # Maximum number of hops to allow for Echo Request
             self.__ttl = ttl  # Time to live
             self.__pingSendTime = None  # Timestamp of Echo Request
             self.__RTT = 0  # RTT for request and response
             self.__receivedValidReply = False  # Was echo request successful
             self.__invalidReplyFields = None  # Reply fields that did not pass validation
+            self.__replyTypeCode = None  # Store ICMP reply to check for Echo Reply in traceRoute()
 
 
         # ############################################################################################################ #
@@ -197,6 +212,9 @@ class IcmpHelperLibrary:
 
         def getDataRaw(self):
             return self.__dataRaw
+
+        def getDataEncoded(self):
+            return self.__data
 
         def getIcmpType(self):
             return self.__icmpType
@@ -227,6 +245,9 @@ class IcmpHelperLibrary:
 
         def getInvalidReplyFields(self):
             return self.__invalidReplyFields
+
+        def getReplyTypeCode(self):
+            return self.__replyTypeCode
 
         # ############################################################################################################ #
         # IcmpPacket Class Setters                                                                                     #
@@ -264,6 +285,9 @@ class IcmpHelperLibrary:
 
         def setInvalidReplyFields(self, fields):
             self.__invalidReplyFields = fields
+
+        def setReplyTypeCode(self, typecodelist):
+            self.__replyTypeCode = typecodelist
 
         # ############################################################################################################ #
         # IcmpPacket Class Private Functions                                                                           #
@@ -464,14 +488,15 @@ class IcmpHelperLibrary:
 
             try:
                 mySocket.sendto(b''.join([self.__header, self.__data]), (self.__destinationIpAddress, 0))
-                timeLeft = 30
+                timeLeft = self.__ipTimeout
                 startedSelect = time.time()
                 whatReady = select.select([mySocket], [], [], timeLeft)
                 endSelect = time.time()
                 howLongInSelect = (endSelect - startedSelect)
 
-                if whatReady[0] == []:  # Timeout
-                    print("  *        *        *        *        *    Request timed out.")
+                # Timeout
+                if whatReady[0] == []:
+                    raise timeout
 
                 # Extract bytes object and address of reply sender
                 recvPacket, addr = mySocket.recvfrom(1024)
@@ -480,28 +505,30 @@ class IcmpHelperLibrary:
                 timeLeft = timeLeft - howLongInSelect
                 if timeLeft <= 0:
                     print("  *        *        *        *        *    Request timed out (By no remaining time left).")
+                    raise timeout
 
                 else:
                     # Fetch the ICMP type and code from the received packet
                     icmpType, icmpCode = recvPacket[20:22]
 
+                    # Store sum of icmpType and icmpCode for traceRoute() loop termination
+                    self.setReplyTypeCode([icmpType, icmpCode])
+
                     # Time Exceeded
                     if icmpType == 11:
-                        # TODO: Debug reply payload extraction for Type 11
-                        icmpReplyPacket = IcmpHelperLibrary.IcmpPacket_EchoReply(recvPacket)
-
+                        # Slice out IP Header from recvPacket to account for Type 11 datagram structure
+                        icmpReplyPacket = IcmpHelperLibrary.IcmpPacket_EchoReply(recvPacket[28:])
                         self.__validateIcmpReplyPacketWithOriginalPingData(icmpReplyPacket)
                         self.__receivedValidReply = icmpReplyPacket.isValidResponse()
                         self.setRTT((timeReceived - icmpReplyPacket.getDateTimeSent()) * 1000)
                         icmpReplyPacket.printResultToConsole(self.getTtl(),
-                                                             timeReceived, addr,
-                                                             self.getInvalidReplyFields())
+                                                             timeReceived, addr, icmpType, icmpCode,
+                                                             self.getInvalidReplyFields(),
+                                                             errorCode = self.ICMPCodes[icmpType][icmpCode])
 
                     # Destination Unreachable
                     elif icmpType == 3:
-                        # TODO: Debug reply payload extraction for Type 3
-                        # TODO: Build out Type 3 reply handling
-                        print(f"Error from {addr[0]}: {self.ICMPCodes[icmpType][icmpCode]}")
+                        print(f"Error from {addr[0]}: {self.ICMPCodes[icmpType][icmpCode]}({icmpType},{icmpCode})")
                         self.__receivedValidReply = False
 
                     # Echo Reply
@@ -511,13 +538,14 @@ class IcmpHelperLibrary:
                         self.__receivedValidReply = icmpReplyPacket.isValidResponse()
                         self.setRTT((timeReceived - icmpReplyPacket.getDateTimeSent())*1000)
                         icmpReplyPacket.printResultToConsole(self.getTtl(),
-                                                             timeReceived, addr,
+                                                             timeReceived, addr, icmpType, icmpCode,
                                                              self.getInvalidReplyFields())
 
                     else:
                         print("Error: Response out of scope")
             except timeout:
-                print("  *        *        *        *        *    Request timed out (By Exception).")
+                print("  *        *        *        *        *    Request timed out.")
+                self.setReplyTypeCode([-99])
             finally:
                 mySocket.close()
 
@@ -594,7 +622,6 @@ class IcmpHelperLibrary:
             # Method 2
             return self.__unpackByFormatAndPosition("H", 22)
 
-# TODO: Update getters to target farther into packet - add 28 to all of the below
         def getIcmpIdentifier(self):
             # Method 1
             # bytes = struct.calcsize("H")        # Format code H is 2 bytes
@@ -616,10 +643,10 @@ class IcmpHelperLibrary:
             return struct.unpack("d", self.__recvPacket[28:28+struct.calcsize("d")])[0]
             # return self.__unpackByFormatAndPosition("d", 28)
 
-        # TODO: extract as binary instead of decoding - adjust comparison to match
         def getIcmpData(self):
             # This accounts for bytes 36 to the end of the packet.
             return self.__recvPacket[36:].decode('utf-8')
+            # return self.__recvPacket[36:]
 
 
         # ############################################################################################################ #
@@ -660,22 +687,29 @@ class IcmpHelperLibrary:
         # ############################################################################################################ #
         # IcmpPacket_EchoReply Public Functions                                                                        #
         # ############################################################################################################ #
-        def printResultToConsole(self, ttl, timeReceived, addr, invalid_fields = None):
+        def printResultToConsole(self, ttl, timeReceived, addr, icmpType, icmpCode,
+                                 invalid_fields = None, errorCode = None):
             """Display results of individual pings"""
             bytes = struct.calcsize("d")
             timeSent = struct.unpack("d", self.__recvPacket[28:28 + bytes])[0]
 
-            if self.__isValidResponse:
+            if self.__isValidResponse and icmpType == 0:
                 print(f"TTL={ttl}\t"
                       f"RTT={((timeReceived - timeSent) * 1000):.0f} ms\t"
-                      f"Type={self.getIcmpType()}\t"
-                      f"Code={self.getIcmpCode()}\t"
+                      f"Type={icmpType}\t"
+                      f"Code={icmpCode}\t"
                       f"Identifier: {self.getIcmpIdentifier()}\t"
                       f"Sequence Number: {self.getIcmpSequenceNumber()}\t"
                       f"Replying Address: {addr[0]}\n"
                      )
+            elif self.__isValidResponse:
+                print(f"{errorCode} ({icmpType},{icmpCode})\t"
+                      f"TTL={ttl}\t"
+                      f"RTT={((timeReceived - timeSent) * 1000):.0f} ms\t"
+                      f"Replying Address: {addr[0]}\n"
+                      )
             else:
-                print(f"Invalid response from {addr[0]}. Invalid fields:")
+                print(f"Invalid response from {addr[0]}.\n\tInvalid fields:")
                 for field in invalid_fields:
                     print(field)
 
@@ -692,7 +726,7 @@ def main():
 
     # Choose one of the following by uncommenting out the line
     # icmpHelperPing.sendPing("127.0.0.1")
-    icmpHelperPing.sendPing("8.8.8.8", 4)
+    # icmpHelperPing.sendPing("8.8.8.8", 4)
     # icmpHelperPing.sendPing("www.google.com")
     # icmpHelperPing.sendPing("164.151.129.20")
     # icmpHelperPing.sendPing("209.233.126.254")
@@ -700,9 +734,12 @@ def main():
     # icmpHelperPing.sendPing("gaia.cs.umass.edu")
     # icmpHelperPing.sendPing("200.10.227.250")
 
-    icmpHelperPing.traceRoute("8.8.8.8")
+    # icmpHelperPing.traceRoute("8.8.8.8")
     # icmpHelperPing.traceRoute("164.151.129.20")
     # icmpHelperPing.traceRoute("122.56.99.243")
+    # icmpHelperPing.traceRoute("gaia.cs.umass.edu")
+    # icmpHelperPing.traceRoute("200.10.227.250")
+    # icmpHelperPing.traceRoute("www.ox.ac.uk")
 
 
 if __name__ == "__main__":
