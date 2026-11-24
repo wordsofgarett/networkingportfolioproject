@@ -81,6 +81,20 @@ class IcmpHelperLibrary:
         # Will need a while loop - check return codes from icmpPacket?
         # Copy/paste most of the above function
         # Wrap the ping and print statements first so it is all a little cleaner and easier to read
+        icmpPacket = IcmpHelperLibrary.IcmpPacket(ttl=1)
+
+        # Generate unique identifier and limit to 16 bits per ICMP header standards
+        packetIdentifier = (time.time_ns() & 0xffff)
+
+        # Set packet sequence number for later identification
+        packetSequenceNumber = 1
+
+        # Build ICMP for IP payload
+        icmpPacket.buildPacket_echoRequest(packetIdentifier, packetSequenceNumber)
+        icmpPacket.setIcmpTarget(host)
+
+        # Send ping
+        icmpPacket.sendEchoRequest()
 
     # ################################################################################################################ #
     # IcmpHelperLibrary Public Functions                                                                               #
@@ -99,7 +113,7 @@ class IcmpHelperLibrary:
         # IcmpPacket Class Scope Variables                                                                             #
         # ############################################################################################################ #
 
-        __DEBUG_IcmpPacket = False      # Allows for debug output
+        __DEBUG_IcmpPacket = True      # Allows for debug output
         ICMPCodes = {  # From: https://www.iana.org/assignments/icmp-parameters#icmp-parameters-codes-0
             0: {
                 0: "Valid Reply"
@@ -333,6 +347,7 @@ class IcmpHelperLibrary:
                 print(f"ICMP Code Issue!\t"
                       f"Reply Code: {icmpReplyPacket.getIcmpCode()}\tExpected '0'") if self.__DEBUG_IcmpPacket else 0
 
+# TODO: Debug Checksum Validation
             # Validate Header Checksum
             if icmpReplyPacket.getIcmpHeaderChecksum() == self.getPacketChecksum():
                 icmpReplyPacket.setIcmpHeaderChecksum_isValid(True)
@@ -373,7 +388,6 @@ class IcmpHelperLibrary:
             try:
                 mySocket.sendto(b''.join([self.__header, self.__data]), (self.__destinationIpAddress, 0))
                 timeLeft = 30
-                pingStartTime = time.time()
                 startedSelect = time.time()
                 whatReady = select.select([mySocket], [], [], timeLeft)
                 endSelect = time.time()
@@ -393,8 +407,12 @@ class IcmpHelperLibrary:
 
                     # Time Exceeded
                     if icmpType == 11:
-                        print(f"Error from {addr[0]}: {self.ICMPCodes[icmpType][icmpCode]}")
-                        self.__receivedValidReply = False
+
+                        icmpReplyPacket = IcmpHelperLibrary.IcmpPacket_EchoReply(recvPacket)
+                        self.__validateIcmpReplyPacketWithOriginalPingData(icmpReplyPacket)
+                        self.__receivedValidReply = icmpReplyPacket.isValidResponse()
+                        self.setRTT((timeReceived - icmpReplyPacket.getDateTimeSent()) * 1000)
+                        icmpReplyPacket.printResultToConsole(self.getTtl(), timeReceived, addr)
 
                     # Destination Unreachable
                     elif icmpType == 3:
@@ -402,10 +420,9 @@ class IcmpHelperLibrary:
                         self.__receivedValidReply = False
 
                     elif icmpType == 0:                         # Echo Reply
-                        print(f"Testing dictionary: {self.ICMPCodes[icmpType][icmpCode]}")
                         icmpReplyPacket = IcmpHelperLibrary.IcmpPacket_EchoReply(recvPacket)
                         self.__validateIcmpReplyPacketWithOriginalPingData(icmpReplyPacket)
-                        self.__receivedValidReply = icmpReplyPacket.getIsValidResponse()
+                        self.__receivedValidReply = icmpReplyPacket.isValidResponse()
                         self.setRTT((timeReceived - icmpReplyPacket.getDateTimeSent())*1000)
                         icmpReplyPacket.printResultToConsole(self.getTtl(), timeReceived, addr)
                         return      # Echo reply is the end and therefore should return
@@ -462,9 +479,6 @@ class IcmpHelperLibrary:
         # ############################################################################################################ #
         # IcmpPacket_EchoReply Getters                                                                                 #
         # ############################################################################################################ #
-        def getIsValidResponse(self):
-            return self.__isValidResponse
-
         def getIcmpType(self):
             # Method 1
             # bytes = struct.calcsize("B")        # Format code B is 1 byte
@@ -580,15 +594,15 @@ def main():
 
     # Choose one of the following by uncommenting out the line
     # icmpHelperPing.sendPing("127.0.0.1")
-    # icmpHelperPing.sendPing("8.8.8.8")
+    icmpHelperPing.sendPing("8.8.8.8")
     # icmpHelperPing.sendPing("www.google.com")
     # icmpHelperPing.sendPing("164.151.129.20")
     # icmpHelperPing.sendPing("209.233.126.254")
     # icmpHelperPing.sendPing("www.google.com")
     # icmpHelperPing.sendPing("gaia.cs.umass.edu")
-    icmpHelperPing.sendPing("200.10.227.250")
+    # icmpHelperPing.sendPing("200.10.227.250")
 
-
+    icmpHelperPing.traceRoute("8.8.8.8")
     # icmpHelperPing.traceRoute("164.151.129.20")
     # icmpHelperPing.traceRoute("122.56.99.243")
 
