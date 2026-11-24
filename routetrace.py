@@ -377,7 +377,7 @@ class IcmpHelperLibrary:
                 icmpReplyPacket.setIcmpIdentifier_isValid(True)
             else:
                 valid_response = False
-                invalid_fields.append(f"Identifier: "
+                invalid_fields.append(f"\tIdentifier: "
                                       f"Expected '{self.getPacketIdentifier()}' "
                                       f"Received '{icmpReplyPacket.getIcmpIdentifier()}'")
                 print(f"Identifier Mismatch!\tPacket: {self.getPacketIdentifier()}\t"
@@ -388,7 +388,7 @@ class IcmpHelperLibrary:
                 icmpReplyPacket.setIcmpSequenceNumber_isValid(True)
             else:
                 valid_response = False
-                invalid_fields.append(f"Sequence Number: "
+                invalid_fields.append(f"\tSequence Number: "
                                       f"Expected '{self.getPacketSequenceNumber()}' "
                                       f"Received '{icmpReplyPacket.getIcmpSequenceNumber()}'")
                 print(f"Sequence Number Mismatch!\tPacket: {self.getPacketSequenceNumber()}\t"
@@ -399,7 +399,7 @@ class IcmpHelperLibrary:
                 icmpReplyPacket.setIcmpData_isValid(True)
             else:
                 valid_response = False
-                invalid_fields.append(f"Data: "
+                invalid_fields.append(f"\tData: "
                                       f"Expected '{self.getDataRaw()}' "
                                       f"Received '{icmpReplyPacket.getIcmpData()}'")
                 print(f"Data Mismatch!\tPacket: {self.getDataRaw()}\t"
@@ -407,12 +407,13 @@ class IcmpHelperLibrary:
 
             # TODO: Debug Checksum Validation
             # Reply checksums are all exactly 2048 higher than packet checksums
+            # Don't use this getter method - extract from within the payload
 
             # Validate Header Checksum
             if icmpReplyPacket.getIcmpHeaderChecksum() == self.getPacketChecksum():
                 icmpReplyPacket.setIcmpHeaderChecksum_isValid(True)
             else:
-                invalid_fields.append(f"Checksum: "
+                invalid_fields.append(f"\tChecksum: "
                                       f"Expected '{self.getPacketChecksum()}' "
                                       f"Received '{icmpReplyPacket.getIcmpHeaderChecksum()}'")
                 print(f"Checksum Mismatch!\tPacket: {self.getPacketChecksum()}\t"
@@ -422,7 +423,7 @@ class IcmpHelperLibrary:
             if icmpReplyPacket.getDateTimeSent() == self.getPingSendTime():
                 icmpReplyPacket.setDateTimeSent_isValid(True)
             else:
-                invalid_fields.append(f"Timestamp: "
+                invalid_fields.append(f"\tTimestamp: "
                                       f"Expected '{self.getPingSendTime()}' "
                                       f"Received '{icmpReplyPacket.getDateTimeSent()}'")
                 print(f"Timestamp Mismatch!\tPacket: {self.getPingSendTime()}\t"
@@ -488,6 +489,7 @@ class IcmpHelperLibrary:
                     if icmpType == 11:
                         # TODO: Debug reply payload extraction for Type 11
                         icmpReplyPacket = IcmpHelperLibrary.IcmpPacket_EchoReply(recvPacket)
+
                         self.__validateIcmpReplyPacketWithOriginalPingData(icmpReplyPacket)
                         self.__receivedValidReply = icmpReplyPacket.isValidResponse()
                         self.setRTT((timeReceived - icmpReplyPacket.getDateTimeSent()) * 1000)
@@ -592,6 +594,7 @@ class IcmpHelperLibrary:
             # Method 2
             return self.__unpackByFormatAndPosition("H", 22)
 
+# TODO: Update getters to target farther into packet - add 28 to all of the below
         def getIcmpIdentifier(self):
             # Method 1
             # bytes = struct.calcsize("H")        # Format code H is 2 bytes
@@ -613,6 +616,7 @@ class IcmpHelperLibrary:
             return struct.unpack("d", self.__recvPacket[28:28+struct.calcsize("d")])[0]
             # return self.__unpackByFormatAndPosition("d", 28)
 
+        # TODO: extract as binary instead of decoding - adjust comparison to match
         def getIcmpData(self):
             # This accounts for bytes 36 to the end of the packet.
             return self.__recvPacket[36:].decode('utf-8')
