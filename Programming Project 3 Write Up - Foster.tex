@@ -44,7 +44,9 @@
 	
 	The struct unpacking nearly broke me, especially for the \texttt{checkSum} and \texttt{RTT} values. It took me hours to figure out that sometimes the unpacking was happening with a \texttt{!} pre-appended and other times not. I had to exclude it because including it in all places caused the checksum to be slightly off on return and also caused fuckery to abound in the timestamps.
 	
-	After completing Task 4 and having very little trouble with it, I began to get a bit concerned that it was TOO easy. At the time of writing this, I am concerned that I am missing something about the specification requirements. 
+	Checksum validation was a bit tricky but made sense once I focused only on what I was passing into the process rather than trying to decipher and follow the process itself\footnote{Apparently I should brush up on my bitwise arithmetic}.
+	
+	Had issues with reply data being too long or too short/empty, which caused my validation to throw errors and crash. Had to limit the length of \texttt{getData()} to not just run to the end of the reply packet then wrap all of those methods up in \texttt{try...except} handling to make it more graceful.
 	
 	\noindent\underline{Changes Made to the Structure}
 	
@@ -57,6 +59,7 @@
 	\noindent Within \texttt{IcmpPacket\_EchoReply} class:
 	\begin{enumerate}
 		\item \texttt{\_\_isValidResponse} field moved to \texttt{\_\_init\_\_}
+		\item I duplicated the checksum validation code to work with the reply
 	\end{enumerate}
 	
 	\noindent Within \texttt{IcmpHelperLibrary} class:
