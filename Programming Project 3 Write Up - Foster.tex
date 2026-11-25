@@ -46,7 +46,17 @@
 	
 	Checksum validation was a bit tricky but made sense once I focused only on what I was passing into the process rather than trying to decipher and follow the process itself\footnote{Apparently I should brush up on my bitwise arithmetic}.
 	
-	Had issues with reply data being too long or too short/empty, which caused my validation to throw errors and crash. Had to limit the length of \texttt{getData()} to not just run to the end of the reply packet then wrap all of those methods up in \texttt{try...except} handling to make it more graceful.
+	The final issue I encountered was with reply data being too long, too short, or completely empty, which caused my validation to throw errors and crash. In examining the data, the fields that were too long did contain the correct data ("ABC...xyz") but was followed by extra hex values. I chose to limit the length of \texttt{getData()} to end after 52 bytes rather than allowing it to run to the end of the reply packet, which did alleviate this part of the issue. 
+	
+	For reply data that was too short, it always correctly started with the expected value ("ABC...") but did not contain the full data field. This was important, because the data starting with the expected value proved that I was extracting from the correct location and that the reply itself was indeed lacking the entire data field. 
+	
+	For reply data fields that appeared to be entirely empty, I noted that these packets also failed the validation check for the timestamp, which also had empty fields. This suggested that the entire original data payload was not returned. To prevent the entire program from crashing from the latter two issues, I wrapped calls to methods that referenced the fields in \texttt{try except} blocks to make handling more graceful. 
+	
+	These issues clustered together rather than being distributed randomly, leading me to suspect that certain ISPs or subnets are configured in an unexpected way and providing some justification to my decision to treat empty extracted data in the same way as data that was too long or too short. In my debugging process, I was able to grab the IP addresses of the locations returning invalid data fields and was able to confirm that these addresses were frequently within the same ISP and also clustered geographically (based on https://whatismyipaddress.com/), adding some evidence to my suspicion that the issue is caused by the configuration of the replying host rather than an issue with my packet parsing. 
+	
+	Following on the above, I did some testing in the \texttt{traceroute} function that came with my OS to see how it handled those hosts. Although its output is not usefully verbose, I could ascertain that it encountered issues at roughly the same locations that I did, though it did not ultimately succeed in its tracing whereas mine did. Curious, I went to the manual page, where I found the below excerpt. I would naturally suspect a firewall to be the cause of request timeouts, though I don't have the knowledge of them to confidently say that the firewall itself would cause the data issues. 
+	
+	\textbf{ADD THAT MAN PAGE SCREENSHOT HERE}
 	
 	\noindent\underline{Changes Made to the Structure}
 	
@@ -54,6 +64,7 @@
 	\begin{enumerate}
 		\item \texttt{\_\_pingSendTime} field added to validate timestamp on reply, along with getter and setter methods
 		\item Moved all the class scope variables into the init method because why tf were they not there to begin with
+		\item Within \texttt{sendEchoRequest()} function, only report Request Time Out once, rather than reporting it then reporting "Request timed out (By Exception) since each only appeared with the other
 	\end{enumerate}
 	
 	\noindent Within \texttt{IcmpPacket\_EchoReply} class:
@@ -69,8 +80,6 @@
 	\end{enumerate}
 	
 	\noindent\underline{Design Choices}
-	
-	Each reply packet exists as an object within a request class object, so the implementation of task 2 that operates on that class is actually handled by the same set up as task 1 which operates on the request class. Task 2 was just writing the getter and setter methods
 	
 	\newpage
 	
@@ -137,6 +146,8 @@
 	Add wikis: % https://en.wikipedia.org/wiki/Internet_Control_Message_Protocol
 	
 	Add RFC: % https://www.rfc-editor.org/info/rfc792/
+	
+	Add traceroute manual "Modern traceroute for Linux, version 2.1.6" (2016) Dmitry Butskoy
 	
 	\noindent \hangindent=0.8cm Python Software Foundation. (2026, October). \textit{Socket Programming HOWTO}. \url{https://docs.python.org/3/howto/sockets.html}
 	
