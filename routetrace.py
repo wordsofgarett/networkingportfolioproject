@@ -1,31 +1,18 @@
 # Imports                                                                                                              #
 from socket import *
-import struct
-import time
-import select
+import struct, time, select, sys, getopt, argparse
 
 
-# #################################################################################################################### #
-# Class IcmpHelperLibrary                                                                                              #
-# #################################################################################################################### #
 class IcmpHelperLibrary:
-    # ################################################################################################################ #
-    # Class IcmpPacket                                                                                                 #
-    #                                                                                                                  #
-    # References:                                                                                                      #
-    # https://www.iana.org/assignments/icmp-parameters/icmp-parameters.xhtml                                           #
-    #                                                                                                                  #
-    # ################################################################################################################ #
+    """
+    Library containing all objects and methods for full route tracing.
 
-    __DEBUG_IcmpHelperLibrary = False                  # Allows for debug output
-
-    def __init__(self, maxhops=30):
-        self.__maxhops = maxhops
-
+    Follows specifications at https://www.iana.org/assignments/icmp-parameters/icmp-parameters.xhtml
+    """
     # ################################################################################################################ #
     # IcmpHelperLibrary Private Functions                                                                              #
     # ################################################################################################################ #
-    def __sendPings(self, host, n):
+    def __sendPings(self, host, n, maxtime, verbose, debug):
         """Send pings to host and track RTT of each"""
 
         # Track ping performance
@@ -37,10 +24,23 @@ class IcmpHelperLibrary:
 
         for i in range(n):
             # Initialize packet
-            icmpPacket = IcmpHelperLibrary.IcmpPacket()
+            icmpPacket = IcmpHelperLibrary.IcmpPacket(maxtime = maxtime)
 
             # Designate as single ping rather than traceRoute() call
-            icmpPacket.setIsPing(True)
+            icmpPacket.setIsPing()
+
+            # Turn on verbose printing if requested
+            if verbose:
+                icmpPacket.setIsVerbose()
+
+            # Turn on debug print statements if requested
+            if debug == "packet":
+                icmpPacket.setDebugPacket()
+            elif debug == "checksum":
+                icmpPacket.setDebugChecksum()
+            elif debug == "all":
+                icmpPacket.setDebugPacket()
+                icmpPacket.setDebugChecksum()
 
             # Generate unique identifier and limit to 16 bits per ICMP header standards
             packetIdentifier = (time.time_ns() & 0xffff)
@@ -65,9 +65,6 @@ class IcmpHelperLibrary:
             min_rtt = min(min_rtt, icmpPacket.getRTT())
             max_rtt = max(max_rtt, icmpPacket.getRTT())
 
-            # Print raw hex values for debugging
-            icmpPacket.printIcmpPacket_hex() if self.__DEBUG_IcmpHelperLibrary else 0
-
         return [valid_replies, invalid_replies, sum_rtt, min_rtt, max_rtt]
 
 
@@ -84,47 +81,52 @@ class IcmpHelperLibrary:
               )
 
 
-    def __sendIcmpEchoRequest(self, host, n):
+    def __sendIcmpEchoRequest(self, host, n, maxtime, verbose, debug):
         """Sends pings"""
-        print("sendIcmpEchoRequest Started...") if self.__DEBUG_IcmpHelperLibrary else 0
-
         # Send pings and store RTT metrics
-        rtt_metrics = self.__sendPings(host, n)
+        rtt_metrics = self.__sendPings(host, n, maxtime, verbose, debug)
 
         # Print aggregate ping results
         self.__printPingPerformance(rtt_metrics)
 
 
-    def __sendIcmpTraceRoute(self, host, n, maxtime = 30, verbose = False):
+    def __sendIcmpTraceRoute(self, host, maxhops, maxtime, verbose, debug):
         """
         Traces packet route from sender to host.
 
         Uses repeated ICMP Type 8 Code 0 (Echo Request) queries with limited TTL values.
         TTL starts at 1 for the first request and increments for each successive request,
-        up to the maxhops value inherited from the parent IcmpHelperLibrary object.
+        up to the maxhops value (default 30).
         If a valid reply (Type 11 Code 0 or Type 0 Code 0) with no data errors is received,
         replying IP address and RTT are printed.
         If a valid reply (Type 11 Code 0 or Type 0 Code 0) with corrupted data is received,
-        only "*" is printed.
+        or no reply arrives before the IP timeout, only "*" is printed.
         If an invalid reply (Type 3 Code x) is received, the trace is terminated early.
         """
-        print("sendIcmpTraceRoute Started...") if self.__DEBUG_IcmpHelperLibrary else 0
-
         ttl = 1
 
-        while ttl <= self.__maxhops:
+        while ttl <= maxhops:
             # icmpPacket = None
             icmpPacket = IcmpHelperLibrary.IcmpPacket(maxtime = maxtime, ttl = ttl)
 
             # Turn on verbose printing if requested
             if verbose:
-                icmpPacket.setIsVerbose(True)
+                icmpPacket.setIsVerbose()
+
+            # Turn on debug print statements if requested
+            if debug == "packet":
+                icmpPacket.setDebugPacket()
+            elif debug == "checksum":
+                icmpPacket.setDebugChecksum()
+            elif debug == "all":
+                icmpPacket.setDebugPacket()
+                icmpPacket.setDebugChecksum()
 
             # Generate unique identifier and limit to 16 bits per ICMP header standards
             packetIdentifier = (time.time_ns() & 0xffff)
 
             # Set packet sequence number for later identification
-            packetSequenceNumber = n
+            packetSequenceNumber = 1
 
             # Build ICMP for IP payload
             icmpPacket.buildPacket_echoRequest(packetIdentifier, packetSequenceNumber)
@@ -137,7 +139,6 @@ class IcmpHelperLibrary:
             if icmpPacket.getReplyTypeCode()[0] == 0:
                 break
             elif icmpPacket.getReplyTypeCode()[0] == 3:
-                ttl += self.__maxhops
                 print("Destination unreachable. Terminating trace.")
                 break
             else:
@@ -146,16 +147,14 @@ class IcmpHelperLibrary:
     # ################################################################################################################ #
     # IcmpHelperLibrary Public Functions                                                                               #
     # ################################################################################################################ #
-    def sendPing(self, targetHost, n=4, maxtime = 30):
+    def sendPing(self, targetHost, n=4, maxtime = 10, verbose = False, debug = None):
         """User-facing ping request"""
-        print("ping Started...") if self.__DEBUG_IcmpHelperLibrary else 0
-        self.__sendIcmpEchoRequest(targetHost, n)
+        self.__sendIcmpEchoRequest(targetHost, n, maxtime, verbose, debug)
 
-    def traceRoute(self, targetHost, n=1, maxtime = 30, verbose = False):
+    def traceRoute(self, targetHost, maxhops = 30, maxtime = 10, verbose = False, debug = None):
         """User-facing traceroute request"""
-        print("traceRoute Started...") if self.__DEBUG_IcmpHelperLibrary else 0
         print(f"Tracing route to {targetHost}")
-        self.__sendIcmpTraceRoute(targetHost, n)
+        self.__sendIcmpTraceRoute(targetHost, maxhops, maxtime, verbose, debug)
 
     # noinspection none-function-assignment
     class IcmpPacket:
@@ -168,10 +167,6 @@ class IcmpHelperLibrary:
         # ############################################################################################################ #
         # IcmpPacket Class Scope Variables                                                                             #
         # ############################################################################################################ #
-
-        # Debug print settings
-        __DEBUG_IcmpPacket = False
-        __DEBUG_IcmpPacketChecksum = False
 
         # Response Codes
         ICMPCodes = {  # From: https://www.iana.org/assignments/icmp-parameters#icmp-parameters-codes-0
@@ -206,7 +201,7 @@ class IcmpHelperLibrary:
         # ############################################################################################################ #
         # IcmpPacket Constructors                                                                                      #
         # ############################################################################################################ #
-        def __init__(self, maxtime = 30, ttl = 255):
+        def __init__(self, maxtime = 10, ttl = 255):
             self.__icmpTarget = ""  # Remote Host
             self.__destinationIpAddress = ""  # Remote Host IP Address
             self.__header = b''  # Header after byte packing
@@ -226,6 +221,8 @@ class IcmpHelperLibrary:
             self.__replyTypeCode = None  # Store ICMP reply to check for Echo Reply in traceRoute()
             self.__isPing = False  # Differentiate printing for pings vs traceRoute()
             self.__verbose = False  # Print output options flag
+            self.__DEBUG_IcmpPacket = False  # Debug printing
+            self.__DEBUG_IcmpPacketChecksum = False # Debug printing
 
 
         # ############################################################################################################ #
@@ -319,11 +316,17 @@ class IcmpHelperLibrary:
         def setReplyTypeCode(self, typecodelist):
             self.__replyTypeCode = typecodelist
 
-        def setIsPing(self, booleanvalue):
-            self.__isPing = booleanvalue
+        def setIsPing(self):
+            self.__isPing = True
 
-        def setIsVerbose(self, booleanvalue):
-            self.__verbose = booleanvalue
+        def setIsVerbose(self):
+            self.__verbose = True
+
+        def setDebugPacket(self):
+            self.__DEBUG_IcmpPacket = True
+
+        def setDebugChecksum(self):
+            self.__DEBUG_IcmpPacketChecksum = True
 
         # ############################################################################################################ #
         # IcmpPacket Class Private Functions                                                                           #
@@ -438,9 +441,9 @@ class IcmpHelperLibrary:
                 icmpReplyPacket.setIcmpIdentifier_isValid(True)
             else:
                 valid_response = False
-                invalid_fields.append(f"\tIdentifier: "
-                                      f"Expected '{self.getPacketIdentifier()}' "
-                                      f"Received '{icmpReplyPacket.getIcmpIdentifier()}'")
+                invalid_fields.append(f"\tIdentifier - "
+                                      f"Expected: '{self.getPacketIdentifier()}' "
+                                      f"Received: '{icmpReplyPacket.getIcmpIdentifier()}'")
                 print(f"Identifier Mismatch!\tPacket: {self.getPacketIdentifier()}\t"
                       f"Reply: {icmpReplyPacket.getIcmpIdentifier()}") if self.__DEBUG_IcmpPacket else 0
 
@@ -449,22 +452,29 @@ class IcmpHelperLibrary:
                 icmpReplyPacket.setIcmpSequenceNumber_isValid(True)
             else:
                 valid_response = False
-                invalid_fields.append(f"\tSequence Number: "
-                                      f"Expected '{self.getPacketSequenceNumber()}' "
-                                      f"Received '{icmpReplyPacket.getIcmpSequenceNumber()}'")
+                invalid_fields.append(f"\tSequence Number - "
+                                      f"Expected: '{self.getPacketSequenceNumber()}' "
+                                      f"Received: '{icmpReplyPacket.getIcmpSequenceNumber()}'")
                 print(f"Sequence Number Mismatch!\tPacket: {self.getPacketSequenceNumber()}\t"
                       f"Reply: {icmpReplyPacket.getIcmpSequenceNumber()}") if self.__DEBUG_IcmpPacket else 0
 
             # Validate Data
-            if icmpReplyPacket.getIcmpData() == self.getDataRaw():
-                icmpReplyPacket.setIcmpData_isValid(True)
-            else:
+            try:
+                if icmpReplyPacket.getIcmpData() == self.getDataRaw():
+                    icmpReplyPacket.setIcmpData_isValid(True)
+                else:
+                    valid_response = False
+                    invalid_fields.append(f"\tData - "
+                                          f"Expected: '{self.getDataRaw()}' "
+                                          f"Received: '{icmpReplyPacket.getIcmpData()}'")
+                    print(f"Data Mismatch!\tPacket: {self.getDataRaw()}\t"
+                          f"Reply: {icmpReplyPacket.getIcmpData()}") if self.__DEBUG_IcmpPacket else 0
+            except struct.error:
+                invalid_fields.append(f"\tTimestamp - "
+                                          f"Expected: '{self.getPingSendTime()}' "
+                                          f"Received: invalid packet structure (empty data field)")
+                print("Data error: timestamp not able to be parsed") if self.__DEBUG_IcmpPacket else 0
                 valid_response = False
-                invalid_fields.append(f"\tData: "
-                                      f"Expected '{self.getDataRaw()}' "
-                                      f"Received '{icmpReplyPacket.getIcmpData()}'")
-                print(f"Data Mismatch!\tPacket: {self.getDataRaw()}\t"
-                      f"Reply: {icmpReplyPacket.getIcmpData()}") if self.__DEBUG_IcmpPacket else 0
 
             # Compute reply checksum
             icmpReplyPacket.setReplyChecksum()
@@ -472,9 +482,9 @@ class IcmpHelperLibrary:
             if icmpReplyPacket.getIcmpHeaderChecksum() == icmpReplyPacket.getReplyChecksum():
                 icmpReplyPacket.setIcmpHeaderChecksum_isValid(True)
             else:
-                invalid_fields.append(f"\tChecksum: "
-                                      f"Expected '{icmpReplyPacket.getReplyChecksum()}' "
-                                      f"Received '{icmpReplyPacket.getIcmpHeaderChecksum()}'")
+                invalid_fields.append(f"\tChecksum - "
+                                      f"Expected: '{icmpReplyPacket.getReplyChecksum()}' "
+                                      f"Received: '{icmpReplyPacket.getIcmpHeaderChecksum()}'")
                 print(f"Checksum Mismatch!\tComputed: {icmpReplyPacket.getReplyChecksum()}\t"
                       f"Delivered: {icmpReplyPacket.getIcmpHeaderChecksum()}") if self.__DEBUG_IcmpPacket else 0
 
@@ -483,12 +493,15 @@ class IcmpHelperLibrary:
                 if icmpReplyPacket.getDateTimeSent() == self.getPingSendTime():
                     icmpReplyPacket.setDateTimeSent_isValid(True)
                 else:
-                    invalid_fields.append(f"\tTimestamp: "
-                                          f"Expected '{self.getPingSendTime()}' "
-                                          f"Received '{icmpReplyPacket.getDateTimeSent()}'")
+                    invalid_fields.append(f"\tTimestamp - "
+                                          f"Expected: '{self.getPingSendTime()}' "
+                                          f"Received: '{icmpReplyPacket.getDateTimeSent()}'")
                     print(f"Timestamp Mismatch!\tPacket: {self.getPingSendTime()}\t"
                           f"Reply: {icmpReplyPacket.getDateTimeSent()}") if self.__DEBUG_IcmpPacket else 0
             except struct.error:
+                invalid_fields.append(f"\tTimestamp - "
+                                          f"Expected: '{self.getPingSendTime()}' "
+                                          f"Received: invalid packet structure (empty data field)")
                 print("Data error: timestamp not able to be parsed") if self.__DEBUG_IcmpPacket else 0
                 valid_response = False
 
@@ -558,6 +571,8 @@ class IcmpHelperLibrary:
                     if icmpType == 11:
                         # Slice out IP Header from recvPacket to account for Type 11 datagram structure
                         icmpReplyPacket = IcmpHelperLibrary.IcmpPacket_EchoReply(recvPacket[28:])
+                        if self.__verbose:
+                            icmpReplyPacket.setIsVerbose()
                         self.__validateIcmpReplyPacketWithOriginalPingData(icmpReplyPacket)
                         self.__receivedValidReply = icmpReplyPacket.isValidResponse()
                         if self.__receivedValidReply:
@@ -567,7 +582,10 @@ class IcmpHelperLibrary:
                                                                  self.getInvalidReplyFields(),
                                                                  errorCode = self.ICMPCodes[icmpType][icmpCode])
                         elif self.__DEBUG_IcmpPacket or self.__verbose:
-                            print(f"*        *        *        *        *   Invalid packet returned from {addr[0]}")
+                            icmpReplyPacket.printResultToConsole(self.getTtl(),
+                                                                 timeReceived, addr, icmpType, icmpCode,
+                                                                 self.getInvalidReplyFields(),
+                                                                 errorCode=self.ICMPCodes[icmpType][icmpCode])
                         else:
                             print("*")
 
@@ -579,6 +597,8 @@ class IcmpHelperLibrary:
                     # Echo Reply
                     elif icmpType == 0:
                         icmpReplyPacket = IcmpHelperLibrary.IcmpPacket_EchoReply(recvPacket)
+                        if self.__verbose:
+                            icmpReplyPacket.setIsVerbose()
                         self.__validateIcmpReplyPacketWithOriginalPingData(icmpReplyPacket)
                         self.__receivedValidReply = icmpReplyPacket.isValidResponse()
                         self.setRTT((timeReceived - icmpReplyPacket.getDateTimeSent())*1000)
@@ -589,7 +609,7 @@ class IcmpHelperLibrary:
                     else:
                         print("Error: Response out of scope")
             except timeout:
-                if self.getIsVerbose():
+                if self.__verbose:
                     print("*        *        *        *            Request timed out.")
                 else:
                     print("*")
@@ -615,13 +635,7 @@ class IcmpHelperLibrary:
             self.printIcmpPacketHeader_hex()
             self.printIcmpPacketData_hex()
 
-    # ################################################################################################################ #
-    # Class IcmpPacket_EchoReply                                                                                       #
-    #                                                                                                                  #
-    # References:                                                                                                      #
-    # http://www.networksorcery.com/enp/protocol/icmp/msg0.htm                                                         #
-    #                                                                                                                  #
-    # ################################################################################################################ #
+
     class IcmpPacket_EchoReply:
         """
         Class to hold responses to ICMP Type 8 Code 0 (Echo Request) queries.
@@ -651,6 +665,7 @@ class IcmpHelperLibrary:
             self.__IcmpData_isValid = False
             self.__IcmpHeaderChecksum_isValid = False
             self.__DateTimeSent_isValid = False
+            self.__verbose = False
 
         # ############################################################################################################ #
         # IcmpPacket_EchoReply Getters                                                                                 #
@@ -709,6 +724,9 @@ class IcmpHelperLibrary:
         def setReplyChecksum(self):
             self.__calculateReplyChecksum()
 
+        def setIsVerbose(self):
+            self.__verbose = True
+
         # ############################################################################################################ #
         # IcmpPacket_EchoReply Private Functions                                                                       #
         # ############################################################################################################ #
@@ -763,9 +781,12 @@ class IcmpHelperLibrary:
                                  invalid_fields = None, errorCode = None):
             """Display results of individual pings"""
             bytes = struct.calcsize("d")
-            timeSent = struct.unpack("d", self.__recvPacket[28:28 + bytes])[0]
+
+            if self.__isValidResponse:
+                timeSent = struct.unpack("d", self.__recvPacket[28:28 + bytes])[0]
 
             if self.__isValidResponse and icmpType == 0:
+                print("Target reached successfully\t") if self.__verbose else 0
                 print(f"TTL={ttl}\t"
                       f"RTT={((timeReceived - timeSent) * 1000):.0f} ms\t"
                       f"Type={icmpType}\t"
@@ -774,16 +795,21 @@ class IcmpHelperLibrary:
                       f"Sequence Number: {self.getIcmpSequenceNumber()}\t"
                       f"Replying Address: {addr[0]}"
                      )
+                print("") if self.__verbose else 0
             elif self.__isValidResponse:
-                print(f"{addr[0]}\t"
-                      f"TTL={ttl}\t"
+                print("Reply from address: ", end="") if self.__verbose else 0
+                print(f"{addr[0]}\t", end="")
+                print("") if self.__verbose else 0
+                print(f"TTL={ttl}\t"
                       f"RTT={((timeReceived - timeSent) * 1000):.0f} ms\t"
                       f"{errorCode} ({icmpType},{icmpCode})"
                       )
+                print("") if self.__verbose else 0
             else:
-                print(f"Invalid response from {addr[0]}.\n\tInvalid fields:")
+                print(f"Invalid response from {addr[0]}.\nInvalid fields:")
                 for field in invalid_fields:
                     print(field)
+                print("") if self.__verbose else 0
 
 
         def isValidResponse(self):
@@ -793,24 +819,40 @@ class IcmpHelperLibrary:
 # main()                                                                                                               #
 # #################################################################################################################### #
 def main():
+    parser = argparse.ArgumentParser(description="Ping Remote Servers")
+
+    parser.add_argument("--host", default="8.8.8.8", help="Remote host to ping")
+    parser.add_argument("--ping", action="store_true", help="Perform only server pinging without route tracing")
+    parser.add_argument("--trace", action="store_true", help="Perform only route tracing without server pinging")
+    parser.add_argument("-n", "--numPings", default=4, help="Number of pings to send in SendPing()")
+    parser.add_argument("-m", "--maxHops", default=30, help="Maximum hops allowed in TraceRoute()")
+    parser.add_argument("-t", "--maxTime", default=10, help="IP Timeout")
+    parser.add_argument("-v", "--verbose", default=False, action="store_true", help="Turn on verbose printing")
+    parser.add_argument("-d", "--debug", default=None, help="Turn on debug output. Accepted values: 'packet', 'checksum', 'all'")
+
+    args = parser.parse_args()
+
     icmpHelperPing = IcmpHelperLibrary()
 
+    targetHost = args.host
+    ping = True
+    trace = True
 
-    # Choose one of the following by uncommenting out the line
-    # icmpHelperPing.sendPing("127.0.0.1")
-    # icmpHelperPing.sendPing("8.8.8.8")
-    # icmpHelperPing.sendPing("www.google.com")
-    # icmpHelperPing.sendPing("164.151.129.20")
-    # icmpHelperPing.sendPing("209.233.126.254")
-    # icmpHelperPing.sendPing("gaia.cs.umass.edu")
-    # icmpHelperPing.sendPing("200.10.227.250")
+    if args.ping and not args.trace:
+        trace = False
+    if args.trace and not args.ping:
+        ping = False
 
-    # icmpHelperPing.traceRoute("8.8.8.8")
-    # icmpHelperPing.traceRoute("164.151.129.20")
-    # icmpHelperPing.traceRoute("122.56.99.243")
-    icmpHelperPing.traceRoute("gaia.cs.umass.edu")
-    # icmpHelperPing.traceRoute("200.10.227.250")
-    # icmpHelperPing.traceRoute("www.ox.ac.uk")
+    n = int(args.numPings)
+    maxhops = int(args.maxHops)
+    maxtime = int(args.maxTime)
+    verbose = args.verbose
+    debug = args.debug
+
+    if ping:
+        icmpHelperPing.sendPing(targetHost, n, maxtime, verbose, debug)
+    if trace:
+        icmpHelperPing.traceRoute(targetHost, maxhops, maxtime, verbose, debug)
 
 
 if __name__ == "__main__":
