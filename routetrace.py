@@ -84,7 +84,7 @@ class IcmpHelperLibrary:
               )
 
 
-    def __sendIcmpEchoRequest(self, host, n, maxtime = 30):
+    def __sendIcmpEchoRequest(self, host, n):
         """Sends pings"""
         print("sendIcmpEchoRequest Started...") if self.__DEBUG_IcmpHelperLibrary else 0
 
@@ -96,9 +96,19 @@ class IcmpHelperLibrary:
 
 
     def __sendIcmpTraceRoute(self, host, n, maxtime = 30, verbose = False):
+        """
+        Traces packet route from sender to host.
+
+        Uses repeated ICMP Type 8 Code 0 (Echo Request) queries with limited TTL values.
+        TTL starts at 1 for the first request and increments for each successive request,
+        up to the maxhops value inherited from the parent IcmpHelperLibrary object.
+        If a valid reply (Type 11 Code 0 or Type 0 Code 0) with no data errors is received,
+        replying IP address and RTT are printed.
+        If a valid reply (Type 11 Code 0 or Type 0 Code 0) with corrupted data is received,
+        only "*" is printed.
+        If an invalid reply (Type 3 Code x) is received, the trace is terminated early.
+        """
         print("sendIcmpTraceRoute Started...") if self.__DEBUG_IcmpHelperLibrary else 0
-        # TODO: Task 5 Build code for trace route here
-        # Need to account for more than one ping per hop
 
         ttl = 1
 
@@ -149,8 +159,12 @@ class IcmpHelperLibrary:
 
     # noinspection none-function-assignment
     class IcmpPacket:
-        # TODO: Write up IcmpPacket class docstring
-        """ """
+        """
+        ICMP Packet Class.
+
+        Packets are built for each iteration in sendPing() and traceRoute().
+        These packets are responsible for requesting replies, validating responses, and handling ICMP error codes.
+        """
         # ############################################################################################################ #
         # IcmpPacket Class Scope Variables                                                                             #
         # ############################################################################################################ #
@@ -402,7 +416,8 @@ class IcmpHelperLibrary:
             self.__packHeader()
 
         def __validateIcmpReplyPacketWithOriginalPingData(self, icmpReplyPacket):
-            """Validates reply contents against original packet contents.
+            """
+            Validates reply contents against original packet contents.
 
             Packet is considered valid if and only if the following fields pass:
                 Identifier
@@ -608,7 +623,12 @@ class IcmpHelperLibrary:
     #                                                                                                                  #
     # ################################################################################################################ #
     class IcmpPacket_EchoReply:
-        # TODO: Write up IcmpPacket_EchoReply docstring
+        """
+        Class to hold responses to ICMP Type 8 Code 0 (Echo Request) queries.
+
+        IcmpPacket_EchoReply objects are built within IcmpPacket objects.
+        This class is primarily responsible for unpacking reply data and reporting results.
+        """
         # ############################################################################################################ #
         # IcmpPacket_EchoReply Class Scope Variables                                                                   #
         # ############################################################################################################ #
