@@ -61,9 +61,10 @@ class IcmpHelperLibrary:
             else:
                 invalid_replies += 1
 
-            sum_rtt += icmpPacket.getRTT()
-            min_rtt = min(min_rtt, icmpPacket.getRTT())
-            max_rtt = max(max_rtt, icmpPacket.getRTT())
+            if icmpPacket.getRTT() != 0:
+                sum_rtt += icmpPacket.getRTT()
+                min_rtt = min(min_rtt, icmpPacket.getRTT())
+                max_rtt = max(max_rtt, icmpPacket.getRTT())
 
         return [valid_replies, invalid_replies, sum_rtt, min_rtt, max_rtt]
 

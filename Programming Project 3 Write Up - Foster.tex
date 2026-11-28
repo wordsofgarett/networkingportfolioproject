@@ -9,6 +9,7 @@
 \usepackage{csvsimple}
 \usepackage[dvipsnames, x11names]{xcolor}
 \usepackage{xurl}
+\usepackage{float}
 
 \definecolor{codeGray}{RGB}{250,250,250}
 
@@ -36,77 +37,166 @@
 \begin{document}
 	\maketitle
 	
+	\tableofcontents
+	
+	\newpage
+	
 	\section{How to Run the Script}
 	
+	The script was built in Python 3.14.7. Open a new terminal shell and navigate to the directory containing the \texttt{routetrace.py} file. The program uses the operating system's socket management and may require administrator or root privileges to run. On Linux, run the command \texttt{sudo python routetrace.py} to run the program. Depending on your computer's configuration, you may need to run \texttt{sudo python3 routetrace.py} if you have multiple versions of Python installed. 
 	
+	\vspace{1\baselineskip}
+	
+	\noindent The program is set up by default to run 4 pings and a route tracing loop, all targeting Google's DNS server (\texttt{8.8.8.8}). To run just the pings or just the route tracing, pass \texttt{--ping} or \texttt{--trace} arguments, respectively. To change the target, use \texttt{--host <target>} with a URL or IP address as the target value. 
+	
+	\vspace{1\baselineskip}
+	
+	\noindent Additional arguments can be passed for further control (see also \texttt{-h} or \texttt{--help}):
+	\begin{enumerate}
+		\item \texttt{-n} or \texttt{--numPings} \texttt{<int>} will change the number of pings sent via the \texttt{sendPing()} method. More pings will result in more robust estimates in the performance summary statistics. Default value is 4.
+		\item \texttt{-m} or \texttt{--maxHops} \texttt{<int>} will change the number of allowed hops in the \texttt{traceRoute()} method. More hops may increase the likelihood of successfully reaching distant servers. Default value is 30.
+		\item \texttt{-t} or \texttt{--maxTime} \texttt{<int>} will change the time allowed before the socket registers an IP timeout. Shorter times will speed up the speed of the overall \texttt{traceRoute()} loop but will increase timeouts and reduce the printed addresses (thus lowering the utility of the trace). Default value is 10.
+		\item \texttt{-v} or \texttt{--verbose} will turn on verbose printing, which provides slightly more informative output. Default value is False. 
+		\item \texttt{-d} or \texttt{--debug} will turn on full debugging output and requires one of \texttt{packet}, \texttt{checksum}, or \texttt{all}. Default value is None. 
+	\end{enumerate}
+	
+	\newpage
 	
 	\section{General Reflections}
 	
-	The struct unpacking nearly broke me, especially for the \texttt{checkSum} and \texttt{RTT} values. It took me hours to figure out that sometimes the unpacking was happening with a \texttt{!} pre-appended and other times not. I had to exclude it because including it in all places caused the checksum to be slightly off on return and also caused fuckery to abound in the timestamps.
+	I greatly enjoyed this project. It forced me to understand the ICMP protocol at a much deeper level than I would have otherwise, which was somewhat surprising given how little treatment the topic receives in the lectures and textbook. It is also one of the few portfolio projects (compared to the other 10 courses I have taken in the program so far) that truly allows me to demonstrate programming skill and domain understanding. 
 	
-	Checksum validation was a bit tricky but made sense once I focused only on what I was passing into the process rather than trying to decipher and follow the process itself\footnote{Apparently I should brush up on my bitwise arithmetic}.
+	\subsection{Pings}
 	
-	The final issue I encountered was with reply data being too long, too short, or completely empty, which caused my validation to throw errors and crash. In examining the data, the fields that were too long did contain the correct data ("ABC...xyz") but was followed by extra hex values. I chose to limit the length of \texttt{getData()} to end after 52 bytes rather than allowing it to run to the end of the reply packet, which did alleviate this part of the issue. 
+	The \texttt{sendPing()} implementation was relatively straightforward once I sufficiently understood the skeleton code (more on that below). I used Google's DNS server (IP Address \texttt{8.8.8.8}) as my troubleshooting target since redirecting to my own computer (IP Address \texttt{127.0.0.1}) returned the original Type 8 Echo Request rather than the expected Type 0 Echo Reply. Once I figured out that issue, implementing the print statements and summary statistics was easy\footnote{Aside from the time I needlessly spent debating the best looking output format.}.
 	
-	For reply data that was too short, it always correctly started with the expected value ("ABC...") but did not contain the full data field. This was important, because the data starting with the expected value proved that I was extracting from the correct location and that the reply itself was indeed lacking the entire data field. 
+	\vspace{1\baselineskip}
+	
+	Figure~\ref{pingSuccess} and Figure~\ref{pingUmass} show successful pings to Google's server and to our friends in Massachusetts, respectively, with the latter employing a larger number of pings for more robust summary statistics.  
+	
+	\begin{figure}[H]
+		\makebox[\textwidth][c]{\includegraphics[width = 1.0\textwidth]{Ping with no loss}}%
+		\caption{Successful Ping}
+		\label{pingSuccess}
+	\end{figure}
+	
+	\begin{figure}[H]
+		\makebox[\textwidth][c]{\includegraphics[width = 1.0\textwidth]{Ping to umass}}%
+		\caption{Ping to Different Host}
+		\label{pingUmass}
+	\end{figure}
+	
+	\vspace{1\baselineskip}
+	
+	Figures~\ref{pingError} and~\ref{pingType3} show successful handling of unsuccessful pings. The former shows correct packet loss calculation when only one request times out; this was a serendipitous event I encountered before finishing my implementation (which is why the \texttt{Minimum RTT} inaccurately shows a value of 0) that I was unable to reproduce across dozens of attempts to many different target hosts. The latter illustrates correct handling of Type 3 error replies but is much less satisfying since it was targeted to do just that. 
+	
+	\begin{figure}[H]
+		\makebox[\textwidth][c]{\includegraphics[width = 1.0\textwidth]{Ping with timeout}}%
+		\caption{Successful Ping with Reply Error}
+		\label{pingError}
+	\end{figure}
+	
+	\begin{figure}[H]
+		\makebox[\textwidth][c]{\includegraphics[width = 0.7\textwidth]{Ping host unreachable}}%
+		\caption{Successful Ping Handling of Unreachable Host}
+		\label{pingType3}
+	\end{figure}
+	
+	\newpage
+	\subsection{Trace Route}
+	
+	The implementation of \texttt{traceRoute()} was considerably more of a challenge, and I encountered three roadblocks (response unpacking, checksum validation, and unexpected payloads) that I will discuss below. First I would like to demonstrate the successful final result. 
+	
+	\vspace{1\baselineskip}
+	
+	Figures~\ref{traceIg} and~\ref{traceOx} show successful execution of the method to servers in North America and Europe. Figure~\ref{traceT3} then shows the method correctly terminating when encountering a Type 3 Host Unreachable reply. Finally, Figure~\ref{traceV} shows another successful trace to Instagram's server with verbose printing enabled to show specific validation failures.
+	
+	\begin{figure}[H]
+		\makebox[\textwidth][c]{\includegraphics[width = 1.0\textwidth]{Trace Instagram}}%
+		\caption{Successful Route Tracing to North American Server}
+		\label{traceIg}
+	\end{figure}
+	
+	\begin{figure}[H]
+		\makebox[\textwidth][c]{\includegraphics[width = 1.0\textwidth]{Trace Oxford}}%
+		\caption{Successful Route Tracing to European Server}
+		\label{traceOx}
+	\end{figure}
+	
+	\begin{figure}[H]
+		\makebox[\textwidth][c]{\includegraphics[width = 0.7\textwidth]{Trace Type 3}}%
+		\caption{Successful Trace Termination on Type 3 Error}
+		\label{traceT3}
+	\end{figure}
+	
+	\begin{figure}[H]
+		\makebox[\textwidth][c]{\includegraphics[width = 1\textwidth]{Trace Verbose}}%
+		\caption{Successful Trace with Verbose Printing}
+		\label{traceV}
+	\end{figure}
+	
+	Turning to my implementation process, the first major hurdle I faced was successfully unpacking the reply packets, specifically for Type 11 responses that were structured differently from the Type 0 replies encountered when setting up the basic ping requests. Part of this issue came with my unfamiliarity with Python's \texttt{struct} methods, so a good deal of time was spent researching those to understand them better. Once I did, it still took me a good long while and a good conversation with the professor to realize that I was targeting the wrong part of the reply packet since Type 11 replies embed the data farther in to the message. Both of these were excellent learning opportunities\footnote{Headaches}, and I was able to use what I learned to improve and refine my overall implementation. 
+	
+	\vspace{1\baselineskip}
+	
+	The next hurdle came when implementing checksum validation. My first instinct was to dive into the code to try and follow what it was doing. This doable for the first 10 lines or so, difficult for the next 15-20, and fruitless for the last few\footnote{I put "brush up on my bitwise arithmetic" on my to do list, which I am sure I will get to any day now.}. Rather than trying to decipher the process itself, I instead focused only on what I was passing into the process. Once I did this, I realized that using the validation method within the \texttt{icmpPacket} object wasn't the correct approach at all. I instead copied that method into the \texttt{icmpPacket\_EchoReply} class and adjusted the input, which finally targeted the correct data on which to calculate the checksum and solved this issue. 
+	
+	\vspace{1\baselineskip}
+	
+	The final issue I encountered was with reply data being too long, too short, or completely empty, which caused my validation to throw errors and crash. Unlike the other two issues, which were primarily an issue with my script, this one forced me to engage more conceptually with what was going on in the messaging, understand the potential causes, and make judgment calls on how to handle them. 
+	
+	In examining the data, the fields that were too long did contain the correct data ("ABC...xyz") but was followed by extra hex values. I chose to limit the length of \texttt{getData()} to end after 52 bytes rather than allowing it to run to the end of the reply packet, which did alleviate this part of the issue. 
+	
+	For reply data that was too short, it always correctly started with the expected value ("ABC...") but did not contain the full data field. This was important, because the data starting with the expected value proved that I was extracting from the correct location and that the reply itself was indeed lacking the entire data field. These were naturally caught in the data validation check but did seem to be related to the other issues.
 	
 	For reply data fields that appeared to be entirely empty, I noted that these packets also failed the validation check for the timestamp, which also had empty fields. This suggested that the entire original data payload was not returned. To prevent the entire program from crashing from the latter two issues, I wrapped calls to methods that referenced the fields in \texttt{try except} blocks to make handling more graceful. 
 	
 	These issues clustered together rather than being distributed randomly, leading me to suspect that certain ISPs or subnets are configured in an unexpected way and providing some justification to my decision to treat empty extracted data in the same way as data that was too long or too short. In my debugging process, I was able to grab the IP addresses of the locations returning invalid data fields and was able to confirm that these addresses were frequently within the same ISP and also clustered geographically (based on https://whatismyipaddress.com/), adding some evidence to my suspicion that the issue is caused by the configuration of the replying host rather than an issue with my packet parsing. 
 	
-	Following on the above, I did some testing in the \texttt{traceroute} function that came with my OS to see how it handled those hosts. Although its output is not usefully verbose, I could ascertain that it encountered issues at roughly the same locations that I did, though it did not ultimately succeed in its tracing whereas mine did. Curious, I went to the manual page, where I found the below excerpt. I would naturally suspect a firewall to be the cause of request timeouts, though I don't have the knowledge of them to confidently say that the firewall itself would cause the data issues. 
+	Following on the above, I did some testing in the \texttt{traceroute} function that came with my OS to see how it handled those hosts. Although its output is not usefully verbose, I could ascertain that it encountered issues at roughly the same locations that I did, though it did not ultimately succeed in its tracing whereas mine did. Curious, I went to the manual page, where I found the excerpt shown in Figure~\ref{trMan}. I would naturally suspect a firewall to be the cause of request timeouts, though I don't have the knowledge of them to confidently say that the firewall itself would cause the data issues. 
 	
-	\textbf{ADD THAT MAN PAGE SCREENSHOT HERE}
+	\begin{figure}[H]
+		\makebox[\textwidth][c]{\includegraphics[width = 1.0\textwidth]{"traceroute man page.png"}}%
+		\caption{Documentation from Native \texttt{traceroute} Program}
+		\label{trMan}
+	\end{figure}
 	
-	\noindent\underline{Changes Made to the Structure}
+	\subsection{Additional Learnings}
+	The project also offered ample opportunities to improve on my general programming skills, for which I am very grateful. As noted above, I was unfamiliar with Python's \texttt{struct} library, so learning that better seems extraordinarily useful. I also got a lot of practice with error handling and creating CLI arguments in Python, which will also be very generalizable. 
 	
-	\noindent Within \texttt{IcmpPacket} class:
-	\begin{enumerate}
-		\item \texttt{\_\_pingSendTime} field added to validate timestamp on reply, along with getter and setter methods
-		\item Moved all the class scope variables into the init method because why tf were they not there to begin with
-		\item Within \texttt{sendEchoRequest()} function, only report Request Time Out once, rather than reporting it then reporting "Request timed out (By Exception) since each only appeared with the other
-	\end{enumerate}
+	Outside of the language itself, I learned more about development in different IDEs. Specifically, I learned that my preferred PyCharm does \textit{not} want to debug anything that requires root access and \texttt{sudo} on Linux. In contrast, VSCode made it trivially easy to do so. This was crucial to my success as I made extensive use of the debugger to track how the skeleton code flowed and jumped between methods and objects. 
 	
-	\noindent Within \texttt{IcmpPacket\_EchoReply} class:
-	\begin{enumerate}
-		\item \texttt{\_\_isValidResponse} field moved to \texttt{\_\_init\_\_}
-		\item I duplicated the checksum validation code to work with the reply
-	\end{enumerate}
+	Related to how I used the debugger for understanding, the most useful aspect of this project by far was a better experience jumping into an unfamiliar codebase and having to take the time to understand how it worked and what it was trying to do. I had recently been chatting with a friend who is a software engineer about that being a concern of mine for the future since most projects in the program have relatively light code bases upon which we build. While that's understandable and necessary since we are still learners, this project really felt like it did a great job filling that gap for me, and I now feel more confident looking at other code bases such as open source projects for continued practice. 
 	
-	\noindent Within \texttt{IcmpHelperLibrary} class:
-	\begin{enumerate}
-		\item \texttt{\_\_sendIcmpEchoRequest} method uses \texttt{time.time\_ns()} instead of \texttt{os.getpid()} to generate different ID numbers for each request sent since my OS appeared to use the same process for the entire \texttt{for} loop
-		\item removed the \texttt{randomIdentifier} intermediary variable in \texttt{\_\_sendEchoRequest} since it didn't actually do anything other than be immediately assigned to a different variable
-	\end{enumerate}
-	
-	\noindent\underline{Design Choices}
+	\subsection{Conclusion}
+	As I said at the beginning of this report, I thoroughly enjoyed this project. I came into this course very interested in networking, and my interest has continued to grow as I have learned more. The RDT simulation in project 2 helped me understand those concepts at a much deeper level than I did before, and this project not only repeated that in depth learning but also gave experience interacting with actual networks. I am still feeling out my longer term career interests, but parallel/distributed computing and high performance computing are still strong candidates, and this course and project have made me more confident that I can achieve those goals.
 	
 	\newpage
 	
 	\section{Concept Check Questions}
 	
 	\noindent\underline{Question 1}:
-	
+	Routers decrement a datagram's \texttt{TTL} field to reflect the hop that the datagram took to reach that router. Doing so allows the router to know whether or not the datagram can be forwarded on to the next router; a \texttt{TTL} of zero means that the datagram has traveled as many hops as it is allowed to and must be dropped. Dropping datagrams based on \texttt{TTL} is important for normal network traffic control, as it prevents datagrams from circulating endlessly when caught in an improperly configured route, without which they would clog up the network and cause cascading failures. For our purposes here, dropping the datagram allows us to receive the reply messages we need to trace our route to our destination.	
 	
 	\vspace{1\baselineskip}
 	
 	\noindent\underline{Question 2}:
-	
+	Only checking the identifier and ignoring the sequence number and data could cause us to incorrectly approve packets that have been truncated or corrupted in transit. For my implementation of \texttt{sendPing()}, the identifier is also uninformative due to its randomness; the sequence numbers, on the other hand, predictably run from 0 to 3, allowing a human-readable assessment of replies arriving in order as expected. 
 	
 	\vspace{1\baselineskip}
 	
 	\noindent\underline{Question 3}:
-	
+	Some platforms strip out the IPv4 header before returning a packet up the network stack. This causes the indices used for slicing and parsing the replies to be off by 20. At best, this causes validation issues that would reject otherwise valid responses. At worst, this would cause the program to crash during the \texttt{struct.unpack()} call.
 	
 	\vspace{1\baselineskip}
 	
 	\noindent\underline{Question 4}:
-	
+	Pinging programs (both the built-in version on most operating systems and the one implemented here) report summary statistics showing the amount of packet loss and the range of RTT values. The descriptive statistics for RTT are useful because transit times vary widely for a variety of reasons; relying on a single RTT value to make assessments about the connection speed will never generalize to overall performance.
 	
 	\vspace{1\baselineskip}
 	
 	\noindent\underline{Question 5}:
-	
+	Replies must only be counted as received if they pass all three specified validation checks: identifier, sequence number, and data. Counting other packets could give an artificially deflated value for packet loss, which would lead us to conclude that our connection is more reliable than it actually is. 
 	
 	\vspace{1\baselineskip}
 	
@@ -116,50 +206,59 @@
 	\vspace{1\baselineskip}
 	
 	\noindent\underline{Question 7}:
+	Routers are revealed at a given distance in hops from our machine by the decremented \texttt{TTL} because of the error message they return at \texttt{TTL = 0}. The Type 11 Code 0 ICMP Error Code is specified to include the name/address of the router at which it occurred, which allows us to know each router we touch. 
 	
+	In my implementation, only one echo request is sent per \texttt{TTL}, so it is impossible for two different routers to reply to the same \texttt{TTL} in a single run. Theoretically, a run configured to send multiple echo requests per \texttt{TTL} (as is the case in the \texttt{traceroute} program shipped with most operating systems) could receive replies from two different routers if the previous router has its routing table updated in between the requests, thus causing the \texttt{TTL} to terminate at two different hosts.
 	
 	\vspace{1\baselineskip}
 	
 	\noindent\underline{Question 8}:
-	
+	The \texttt{traceRoute()} loop terminates on a Type 0 reply because it indicates that the destination has been successfully reached. A Type 3 reply terminates the loop because it means the path taken by the original request is invalid (for example, if an earlier router is unaware of a broken link between later routers or if a router's routing table is updated mid-loop and dropped the necessary link) and cannot be recovered regardless of repeated attempts. 
 	
 	\vspace{1\baselineskip}
 	
 	\noindent\underline{Question 9}:
-	
+	Extracting the identifier and sequence number from a reply is the only way to ensure that the packet we are evaluating is a response to the specific request we sent. An overtaxed network might mistakenly forward the wrong packet to the socket at which we are listening, so a failure to properly validate what is received would cause us to incorrectly assume a connection was successful. It would also cause a Type 11 response to produce an incorrect address during the \texttt{traceRoute()} call, making our final printed path inaccurate. 
 	
 	\vspace{1\baselineskip}
 	
 	\noindent\underline{Question 10}:
+	Figure~\ref{Q10} shows a \texttt{traceRoute()} call to Google's DNS server. The illustrated path shows that the \texttt{TTL} properly increments at each hop, including the invalid response at hop 9 that successfully continued on to hop 10. The first few hops returned IP addresses that I recognize as my local area network before the message moves beyond my ISP.
+	
+	\begin{figure}[H]
+		\makebox[\textwidth][c]{\includegraphics[width = 0.7\textwidth]{Q10}}%
+		\caption{Successful \texttt{traceRoute()} Operation}
+		\label{Q10}
+	\end{figure}
+	
 	
 	\newpage
 	
 	\appendix
 	
-	\section{Web Resources}
+	\section{Citations}
 	%https://owl.purdue.edu/owl/research_and_citation/apa_style/apa_formatting_and_style_guide/reference_list_electronic_sources.html
+	% Lastname, F. M. or Name of Group [username]. (Year, Month Date). Title of post [Online forum post]. Publisher. URL
+	% Lastname, F. M. (Year, Month Date). Title of page. Site Name. URL
+	%\noindent \hangindent=0.8cm Organization. (YEAR, Month). \textit{Page Title}. \url{}
 	
-	%https://latex-tutorial.com
+	Butskoy, D. (2016) \textit{Modern traceroute for Linux, version 2.1.6}.
 	
-	Add struct docs: % https://docs.python.org/3/library/struct.html
+	\noindent \hangindent=0.8cm CGP Holdings, Inc. (2026). \textit{Look up IP Address Location}. \url{https://whatismyipaddress.com/ip-lookup}
 	
-	Add wikis: % https://en.wikipedia.org/wiki/Internet_Control_Message_Protocol
+	\noindent \hangindent=0.8cm Internet Assigned Numbers Authority. (2026, October). \textit{Internet Control Message Protocol (ICMP) Parameters}. \url{https://www.iana.org/assignments/icmp-parameters#icmp-parameters-types}
 	
-	Add RFC: % https://www.rfc-editor.org/info/rfc792/
+	\noindent \hangindent=0.8cm Geeks4Geeks. (2025, December). \textit{Command Line Arguments in Python}. \url{https://www.geeksforgeeks.org/python/command-line-arguments-in-python/}
+		
+	\noindent \hangindent=0.8cm Postel, J. (1981). \textit{Internet Control Message Protocol (RFC 792)}. Internet Engineering Task Force. url{https://www.rfc-editor.org/info/rfc792/}
 	
-	Add g4g python cli args: % https://www.geeksforgeeks.org/python/command-line-arguments-in-python/
-	
-	Add IP lookup: % https://whatismyipaddress.com
-	
-	Add IANA Page: % https://www.iana.org/assignments/icmp-parameters#icmp-parameters-types
-	
-	Add traceroute manual "Modern traceroute for Linux, version 2.1.6" (2016) Dmitry Butskoy
+	\noindent \hangindent=0.8cm Python Software Foundation. (2026, November). \textit{argparse — Parser for command-line options, arguments and subcommands}. \url{https://docs.python.org/3.14/library/argparse.html}
 	
 	\noindent \hangindent=0.8cm Python Software Foundation. (2026, October). \textit{Socket Programming HOWTO}. \url{https://docs.python.org/3/howto/sockets.html}
 	
-	Lastname, F. M. or Name of Group [username]. (Year, Month Date). Title of post [Online forum post]. Publisher. URL
+	\noindent \hangindent=0.8cm Python Software Foundation. (2026, November). \textit{struct — Interpret bytes as packed binary data}. \url{https://docs.python.org/3.14/library/struct.html}
 	
-	Lastname, F. M. (Year, Month Date). Title of page. Site Name. URL
+	\noindent \hangindent=0.8cm Wikimedia Foundation. (2026, November). \textit{Internet Control Message Protocol}. \url{https://en.wikipedia.org/wiki/Internet_Control_Message_Protocol}
 	
 	
 \end{document}
